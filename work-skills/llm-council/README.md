@@ -22,8 +22,6 @@ SHA-256 (`llm-council.zip`)：
 
 ## 繁體中文
 
-2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
-
 ### 關於這個 Skill
 
 這是參考 LLM Council 方法與五種思考視角後，依照我的 Work 使用需求重新撰寫的技能。它的任務是找出會影響結果的盲點、保留已做對的設計，並提出有來源、有修正方式且能驗證的建議。
@@ -118,8 +116,6 @@ SHA-256 (`llm-council.zip`)：
 ---
 
 ## English
-
-2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 

@@ -18,8 +18,6 @@ SHA-256 (`okr.zip`)：
 
 ## 繁體中文
 
-2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
-
 ### 關於這個 Skill
 
 這是我參考多個公開 OKR 與 Agent Skill 專案後，依照自己的實際需求重新撰寫，並主要用於 ChatGPT Work 的 Skill。
@@ -193,8 +191,6 @@ ZIP 中不另外放置重複的安裝 README。公開安裝方式及個人使用
 ---
 
 ## English
-
-2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 

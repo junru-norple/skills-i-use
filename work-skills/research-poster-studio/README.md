@@ -22,8 +22,6 @@ e5e68abbddc17ca4b9b5895995c0c613f1089fb499ce55ad000a3590f39f414d
 
 ## 繁體中文
 
-2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
-
 ### 關於這個 Skill
 
 這是我為大專專題、研究成果展及跨領域課程成果製作的技能，依使用需求與多個公開研究／工具的機制比較撰寫。它處理的工作從資料盤點、數據分析、內容取捨到版面、成品檢查與修訂。
@@ -131,8 +129,6 @@ Paper2Poster、Docling 與 DuckDB 的已核對程式授權為 MIT；simple-resea
 ---
 
 ## English
-
-2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 

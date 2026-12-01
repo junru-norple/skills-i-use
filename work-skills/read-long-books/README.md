@@ -22,8 +22,6 @@ SHA-256 (`read-long-books.zip`)：
 
 ## 繁體中文
 
-2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
-
 ### 關於這個 Skill
 
 這是我針對自己的閱讀與學習需求，透過 ChatGPT 協作撰寫並持續調整的技能。它由原本的「長書翻譯與濃縮」整合升級而來；技術名稱保留 `read-long-books`。
@@ -117,8 +115,6 @@ SHA-256 (`read-long-books.zip`)：
 ---
 
 ## English
-
-2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 

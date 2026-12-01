@@ -12,8 +12,6 @@ SHA-256：`0c0eed1085eb8db3f1eaf6a56f9ba543d2298ea40f416863ad805c8d1d20db53`
 
 ## 繁體中文
 
-2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
-
 ### 關於這個 Skill
 
 這是我目前在 ChatGPT Work 中實際使用的第三方改良 Skill。
@@ -109,8 +107,6 @@ MIT License 允許使用、複製、修改、發布及重新散布。本安裝�
 ---
 
 ## English
-
-2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 
