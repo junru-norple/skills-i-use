@@ -10,11 +10,13 @@
 
 **Status: source and usage reference only; no ZIP or adapted skill text is redistributed.**
 
-查核日期／Checked：2026-12-01
+查核日期／Checked：2026-12-02
 
 ---
 
 ## 繁體中文
+
+2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
 
 ### 關於這個 Skill
 
@@ -48,7 +50,7 @@
 
 本次核對的上游倉庫版本為 [`e4bb5d960d87`](https://github.com/anthropics/skills/tree/e4bb5d960d87126ff3b3a8af1a104b7db67560ba)。上游 `SKILL.md` 最後內容變更為 [`00756142ab04`](https://github.com/anthropics/skills/commit/00756142ab04c82a447693cf373c4e0c554d1005)。本次完成內容與授權現況核對，沒有重新執行文件協作的完整行為測試。
 
-在此核對版本，該技能目錄只有 `SKILL.md`，未附獨立授權檔或檔頭授權宣告；倉庫 README 對「許多技能」的 Apache 2.0 敘述沒有明確指定這一個技能。相關 [上游 issue #2274](https://github.com/anthropics/skills/issues/2274) 目前仍開啟，查核時沒有回覆。
+在此核對版本，該技能目錄只有 `SKILL.md`，未附獨立授權檔或檔頭授權宣告；倉庫 README 對「許多技能」的 Apache 2.0 敘述沒有明確指定這一個技能。相關 [上游 issue #2274](https://github.com/anthropics/skills/issues/2274) 目前仍開啟，2026-12-02 再次查核時仍為 0 則回覆。
 
 這項狀態不等於判定作者永遠禁止再散布；它表示目前尚無足夠明確依據，不能以猜測補上 Apache 或 MIT。
 
@@ -92,6 +94,8 @@
 ---
 
 ## English
+
+2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 

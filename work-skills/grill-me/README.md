@@ -6,11 +6,13 @@
 
 [下載 grill-me.zip](./grill-me.zip)
 
-SHA-256：`b341cefbc97dcaf76bb71b9204e40df12f66ce03e5964a0c91592713dc50bd9e`
+SHA-256：`a8583009b560d0ff85e435e557a59cb9d80ecd452889c2366550f60004f41239`
 
 ---
 
 ## 繁體中文
+
+2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
 
 ### 關於這個 Skill
 
@@ -46,13 +48,15 @@ SHA-256：`b341cefbc97dcaf76bb71b9204e40df12f66ce03e5964a0c91592713dc50bd9e`
 
 1. 在需要使用的 ChatGPT Work 對話中，透過 Skill 選單或 `@Grill Me` 明確呼叫。
 2. 提供想要檢查的計畫、設計、需求或想法。
-3. 依照對話中列出的編號或字母，以文字輸入選項或自己的答案；同一輪可一次回答多題，不使用可點擊式選項。
+3. 回答當輪已解除依賴的問題；同一輪可一次回答多題。提問介面依目前可用工具安排，未強制禁止互動選項。
 4. ChatGPT 會根據回答重新整理決策樹，並繼續詢問下一輪問題。
 5. 決策樹完成後，確認或修正 ChatGPT 整理出的共同理解，再另外指示是否整理結論、撰寫計畫或開始執行。
 
 此版本不會自動啟動。只有使用者明確呼叫後，才會開始 Grill Me 訪談流程。
 
 ### Repository 中的檔案
+
+來源、原作者授權原文及逐檔雜湊亦可直接查閱：[REFERENCES.md](./REFERENCES.md)、[LICENSE](./LICENSE)、[PACKAGE-MANIFEST.json](./PACKAGE-MANIFEST.json)。
 
 | 檔案 | 作用 |
 | --- | --- |
@@ -61,10 +65,12 @@ SHA-256：`b341cefbc97dcaf76bb71b9204e40df12f66ce03e5964a0c91592713dc50bd9e`
 
 ### ZIP 中的檔案
 
+本次另加入 `REFERENCES.md`（來源與封裝差異）及 `PACKAGE-MANIFEST.json`（逐檔 SHA-256）。
+
 | 檔案 | 作用 |
 | --- | --- |
 | `grill-me/SKILL.md` | Skill 的核心指令，定義決策樹、問題前緣、分輪訪談、事實查找及完成確認規則。 |
-| `grill-me/agents/openai.yaml` | ChatGPT Work 使用的顯示名稱、簡短說明、預設提示及呼叫政策。 |
+| `grill-me/agents/openai.yaml` | ChatGPT Work 使用的顯示名稱、簡短說明及呼叫政策。 |
 | `grill-me/LICENSE` | 原始專案的完整 MIT 授權條款及原作者著作權聲明。 |
 
 `agents/openai.yaml` 中的 `allow_implicit_invocation` 設為 `false`，代表這個 Skill 必須由使用者明確呼叫，不會自動加入對話。
@@ -87,12 +93,11 @@ MIT License 允許使用、複製、修改、發布及重新散布。本安裝�
 
 ### 主要修改
 
-1. 將上游分開的 `grill-me` 入口與 `grilling` 核心流程整理成單一、可獨立使用的 ChatGPT Work Skill。
-2. 將 `allow_implicit_invocation` 設為 `false`，並移除 ChatGPT Work 不使用的 `disable-model-invocation` 欄位。
-3. 將決策樹、問題前緣、分輪訪談及完成條件重整成較明確的結構，並移除固定的表情符號輸出格式。
-4. 將事實查找規則改為可使用目前對話、附件、連接來源、檔案系統、網路及其他可用工具。
-5. 加入來源 metadata、預設提示及完整的原始 MIT `LICENSE`。
-6. 將所有訪談選項限制為對話文字，讓使用者自行輸入選項或答案，不使用可點擊式選項、按鈕、表單、投票或其他互動輸入元件。
+1. 以 Matt Pocock 的 `grill-me` 入口與 `grilling` 核心為基礎，整理為單一 Work 流程。
+2. 明確呼叫才啟用，按決策依賴分輪提問，客觀事實由代理查找。
+3. 2026-12-02 將完整 `SKILL.md` 對齊目前 Work，移除只存在於舊 GitHub 包的「禁止互動式選項」句子。
+4. 原作者、固定來源與改編說明移至 `REFERENCES.md`，完整 MIT 著作權聲明隨包保留；不帶出未核實授權的圖示與宿主產品清單。
+5. 新增逐檔雜湊，未修改已安裝 Work，也未重跑完整訪談或重新上傳匯入。
 
 ### 隱私與安全
 
@@ -110,6 +115,8 @@ MIT License 允許使用、複製、修改、發布及重新散布。本安裝�
 ---
 
 ## English
+
+2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 
@@ -145,13 +152,15 @@ It instructs ChatGPT to:
 
 1. In the ChatGPT Work conversation where I need it, I explicitly invoke the Skill through the Skill selector or with `@Grill Me`.
 2. I provide the plan, design, requirement, or idea that I want to examine.
-3. I type my selections or answers using the numbers or letters listed in the conversation; multiple questions from the same round may be answered together, without using clickable options.
+3. I answer the currently unblocked questions, possibly several in one round. The current Work rules do not impose a ban on interactive question controls.
 4. ChatGPT updates the decision tree from my answers and continues with the next round.
 5. When the decision tree is complete, I confirm or correct ChatGPT’s summary of our shared understanding, then separately instruct it to summarize, write a plan, or begin implementation.
 
 This version does not activate automatically. The Grill Me interview begins only after explicit invocation.
 
 ### Repository Files
+
+Attribution, the exact upstream license and file hashes are also readable as [REFERENCES.md](./REFERENCES.md), [LICENSE](./LICENSE), and [PACKAGE-MANIFEST.json](./PACKAGE-MANIFEST.json).
 
 | File | Purpose |
 | --- | --- |
@@ -160,10 +169,12 @@ This version does not activate automatically. The Grill Me interview begins only
 
 ### Files Inside the ZIP
 
+The archive also includes REFERENCES.md for attribution and packaging differences, and PACKAGE-MANIFEST.json for per-file SHA-256 hashes.
+
 | File | Purpose |
 | --- | --- |
 | `grill-me/SKILL.md` | Contains the core instructions for the decision tree, question frontier, interview rounds, fact investigation, and completion confirmation. |
-| `grill-me/agents/openai.yaml` | Defines the ChatGPT Work display name, short description, default prompt, and invocation policy. |
+| `grill-me/agents/openai.yaml` | Defines the ChatGPT Work display name, short description and invocation policy. |
 | `grill-me/LICENSE` | Contains the complete upstream MIT License and original copyright notice. |
 
 In `agents/openai.yaml`, `allow_implicit_invocation` is set to `false`. This means the Skill must be explicitly invoked and will not be added to conversations automatically.
@@ -186,13 +197,11 @@ This is a modified package prepared for my ChatGPT Work usage. It is not an offi
 
 ### Main Changes
 
-1. Combines the upstream `grill-me` entry point and `grilling` core workflow into one standalone ChatGPT Work Skill.
-2. Sets `allow_implicit_invocation` to `false` and removes the `disable-model-invocation` field that ChatGPT Work does not use.
-3. Reorganizes the decision-tree, question-frontier, interview-round, and completion rules into a clearer structure while removing the fixed emoji-based output format.
-4. Makes fact investigation environment-neutral by allowing the conversation, attachments, connected sources, filesystem, web, and other available tools.
-5. Adds source metadata, a default prompt, and the complete upstream MIT `LICENSE`.
-6. Requires all interview choices to be presented as plain chat text so the user types a selection or answer, without clickable options, buttons, forms, polls, or other interactive input controls.
-
+1. Combines Matt Pocock’s grill-me entry and grilling core into one Work workflow.
+2. Uses explicit invocation, dependency-aware question rounds and agent-led fact investigation.
+3. Aligns the full SKILL.md with current Work on 2026-12-02, removing the old public package’s extra ban on interactive controls.
+4. Preserves the exact MIT notice and moves attribution to REFERENCES.md; omits unverified icons and host product declarations.
+5. Adds file hashes without changing the installed Work skill, rerunning a full interview, or claiming a fresh import test.
 
 ### Privacy and Safety
 

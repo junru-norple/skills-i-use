@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "skill_name": "okr",
+  "snapshot_date": "2026-12-02",
+  "purpose": "Publication snapshot of the currently callable personal Work skill.",
+  "core_and_script_changes": "SKILL.md, references/ and scripts/ are byte-for-byte identical to the current Work source.",
+  "packaging_changes": [
+    "Preserved current Work SKILL.md, reference rules, plan template, license and evaluation cases.",
+    "Preserved the richer GitHub historical validation record; added a dated packaging note.",
+    "Removed assets/icon.svg and its UI fields because redistribution terms were not verified.",
+    "Archived the previous runtime hash snapshot and updated current metadata hashes.",
+    "Added a publication manifest; no new behavioral test is claimed."
+  ],
+  "source_file_sha256": {
+    "LICENSE": "10b671d5752f8f18e19eba75c94498729db87c5f99d4180a98c5de5ff19a3a1b",
+    "REFERENCES.md": "a2f1b51d0d7f01545011d83d3dd1ad321bd3e61cc90692d911c1ed92076ce877",
+    "SKILL.md": "0dc4fa62e627566a69aebfc0a144b476ecbbaff44b0e46b1c31a0b9ea70402ac",
+    "agents/openai.yaml": "bd98fbfe120a901994659c0191ecb8cfd5b6d299643da70043a12ab903f8980f",
+    "assets/icon.svg": "e9301497fa98ef56aaca7ede0857b9a18dc06c34040f0679c609a6bf49b1d38b",
+    "assets/plan-template.md": "abc7dec4069f070ea2e6b2f256720897b86e28a9a30190c90cc2da2e93069375",
+    "evals/VALIDATION.md": "2ed88c2ca923fc079eab86b9bdde5dbc0e67d54070bd1b2b514bc507e03e0239",
+    "evals/cases.json": "6b86c7a9a25c6086bd8acef4cd16ef6225ece4e73687ba22148d39c442934d00",
+    "evals/runtime-snapshot.json": "405434e4cf51bfc9173b6f0c08b022dc3beaee072e6a13ad8e2ebbae615d7a13",
+    "references/checkpoints.md": "e09032002677d0b8f665d6446de04ea43d9f85f0bfe4225f4182033438aee0b6",
+    "references/handoff.md": "b174978d9f44f72149023ddefce0f742093c0405c7930cc16356f4ca023437dd",
+    "references/measurement.md": "18d43a80ba89456192096dd52aa1093697c851993aa24943c74904f8fbcc3992"
+  },
+  "files_sha256": {
+    "LICENSE": "10b671d5752f8f18e19eba75c94498729db87c5f99d4180a98c5de5ff19a3a1b",
+    "REFERENCES.md": "55a8feaba3b4b4ddbf8b6c1b87cf9e75b4439207e248cf7b20efba7724127166",
+    "SKILL.md": "0dc4fa62e627566a69aebfc0a144b476ecbbaff44b0e46b1c31a0b9ea70402ac",
+    "agents/openai.yaml": "64988590ee8d13f0e11a974fa1e7ab574255b15c4d8b8e86a8eb9cabc5fd6c3d",
+    "assets/plan-template.md": "abc7dec4069f070ea2e6b2f256720897b86e28a9a30190c90cc2da2e93069375",
+    "evals/VALIDATION.md": "3942e0423edd8c810c0d8e56df369e6ca1ec017f30901b6beae6a37131edd67f",
+    "evals/cases.json": "6b86c7a9a25c6086bd8acef4cd16ef6225ece4e73687ba22148d39c442934d00",
+    "evals/runtime-snapshot-2026-09-20.json": "405434e4cf51bfc9173b6f0c08b022dc3beaee072e6a13ad8e2ebbae615d7a13",
+    "evals/runtime-snapshot.json": "1d5fc6b31e03a3d1e4771d11b433db995654bcd154e15eaa494df2dba44b0a26",
+    "references/checkpoints.md": "e09032002677d0b8f665d6446de04ea43d9f85f0bfe4225f4182033438aee0b6",
+    "references/handoff.md": "b174978d9f44f72149023ddefce0f742093c0405c7930cc16356f4ca023437dd",
+    "references/measurement.md": "18d43a80ba89456192096dd52aa1093697c851993aa24943c74904f8fbcc3992"
+  },
+  "manifest_scope": "All archive files except PACKAGE-MANIFEST.json itself. Source hashes identify the installed snapshot, not redistribution permission."
+}

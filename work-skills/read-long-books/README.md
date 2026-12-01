@@ -22,6 +22,8 @@ SHA-256 (`read-long-books.zip`)：
 
 ## 繁體中文
 
+2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
+
 ### 關於這個 Skill
 
 這是我針對自己的閱讀與學習需求，透過 ChatGPT 協作撰寫並持續調整的技能。它由原本的「長書翻譯與濃縮」整合升級而來；技術名稱保留 `read-long-books`。
@@ -90,6 +92,8 @@ SHA-256 (`read-long-books.zip`)：
 
 ### 來源與授權
 
+需求與維護：**junru-norple**；與 **ChatGPT 協作撰寫**。這是依需求獨立撰寫的 Work 實作；參考概念、直接改編及第三方授權的界線依下列記錄。
+
 這個技能不是某個同名第三方技能的直接移植。現有建立紀錄是針對我的需求客製撰寫，之後合併長書處理與深度理解要求；沒有找到可據以宣稱直接採用的第三方技能原文。
 
 獨立撰寫內容採 [MIT License](./LICENSE)。[完整來源與依賴說明](./REFERENCES.md) 記錄設計沿革與 PyMuPDF 的授權邊界。PyMuPDF／MuPDF 採 AGPL 或商業授權，沒有包含在 ZIP，也不受本包 MIT 授權取代。
@@ -113,6 +117,8 @@ SHA-256 (`read-long-books.zip`)：
 ---
 
 ## English
+
+2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 
@@ -181,6 +187,8 @@ These checks do not establish translation quality, OCR support or complete book 
 | `read-long-books/scripts/pdf_packets.py` | PDF indexing, fingerprints and bounded packets; requires PyMuPDF. |
 
 ### Sources and License
+
+Requirements and maintenance: **junru-norple**, with **ChatGPT-assisted writing**. This is an independently written Work implementation; conceptual references, adaptations and third-party licensing boundaries are recorded below.
 
 The available creation record describes a custom implementation for my requirements, later combining long-document processing and deeper teaching. No specific third-party skill was identified as a copied upstream.
 

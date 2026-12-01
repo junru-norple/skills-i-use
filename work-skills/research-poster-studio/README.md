@@ -22,6 +22,8 @@ e5e68abbddc17ca4b9b5895995c0c613f1089fb499ce55ad000a3590f39f414d
 
 ## 繁體中文
 
+2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
+
 ### 關於這個 Skill
 
 這是我為大專專題、研究成果展及跨領域課程成果製作的技能，依使用需求與多個公開研究／工具的機制比較撰寫。它處理的工作從資料盤點、數據分析、內容取捨到版面、成品檢查與修訂。
@@ -102,6 +104,8 @@ Canva 是優先工具；實際能否建立可編輯設計、設定尺寸、讀�
 
 ### 來源與授權
 
+需求與維護：**junru-norple**；與 **ChatGPT 協作撰寫**。這是依需求獨立撰寫的 Work 實作；參考概念、直接改編及第三方授權的界線依下列記錄。
+
 本技能的流程與程式為獨立撰寫；研究參考包括 Paper2Poster、Skill2Poster、posterskill、Docling、DuckDB，以及 Typst／可編輯 PPTX 的候選方向。每項的作者或發布者、固定版本、授權、採用概念與未包含內容，完整列在 [REFERENCES.md](./REFERENCES.md)。
 
 Paper2Poster、Docling 與 DuckDB 的已核對程式授權為 MIT；simple-research-poster 官方套件頁標示 MIT-0。其他部分候選沒有明確再散布授權，只提供來源與概念比較，不附其 Skill 原文、程式、模板、圖片或範例資料。
@@ -127,6 +131,8 @@ Paper2Poster、Docling 與 DuckDB 的已核對程式授權為 MIT；simple-resea
 ---
 
 ## English
+
+2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 
@@ -207,6 +213,8 @@ The existing validation document retains earlier records for 23 functional scena
 | `research-poster-studio/scripts/table_profile.py` | Streaming CSV/TSV descriptive statistics, exclusions and sampling scope. |
 
 ### Sources and License
+
+Requirements and maintenance: **junru-norple**, with **ChatGPT-assisted writing**. This is an independently written Work implementation; conceptual references, adaptations and third-party licensing boundaries are recorded below.
 
 The workflow and scripts are independently written. Research references include Paper2Poster, Skill2Poster, posterskill, Docling, DuckDB and optional Typst/editable-PPTX approaches. [REFERENCES.md](./REFERENCES.md) records each author or publisher, pinned revision, license, adopted concept and excluded implementation.
 

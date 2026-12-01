@@ -16,21 +16,23 @@
 
 第三方 Skill 必須先確認來源與授權允許公開及重新散布，才會加入這個資料夾。
 
-### 目前收錄狀態（2026-12-01）
+### 目前收錄狀態（2026-12-02）
 
-目前列出 **7 個個人技能：6 個提供安裝包，1 個僅列來源與使用說明**。這是 GitHub 公開包狀態，不等於已安裝 Work 的啟用數量。
+本次確認 **7 個個人 Work 技能可讀取及呼叫：6 個提供公開安裝包，1 個因授權未明而僅保留來源說明**。已比對雲端技能內容、目前 Work 檔案與 GitHub ZIP 內實際內容。
 
 | Skill | 公開收錄狀態 |
 |---|---|
-| [I Have ADHD](./i-have-adhd/) | 既有安裝包；本次未修改。 |
+| [I Have ADHD](./i-have-adhd/) | 已同步目前 Work 的核心及呼叫設定；補固定上游版本、授權與雜湊。兩個呼叫旗標方向不同，已如實揭露。 |
 | [Doc Co-Authoring](./doc-coauthoring/) | 僅來源與使用說明；上游授權未明，暫不散布改編包。 |
-| [Grill Me](./grill-me/) | 既有安裝包；本次未修改。 |
-| [OKR](./okr/) | 既有安裝包；保留原驗證紀錄，本次未修改。 |
-| [閱讀、翻譯與深度理解](./read-long-books/) | 新增安裝包、雙語說明、來源與授權。 |
-| [LLM Council｜五方評議](./llm-council/) | 新增 Work 獨立實作包、雙語說明及概念來源署名。 |
-| [研究海報工作室](./research-poster-studio/) | 新增 v2.0 安裝包、雙語說明、研究來源及驗證界線。 |
+| [Grill Me](./grill-me/) | 已同步目前 Work，移除舊公開包額外的「禁止互動式選項」限制；保留 Matt Pocock／MIT 署名。 |
+| [OKR](./okr/) | 核心相同；移除未核實授權的圖示，保留較完整的歷史驗證紀錄與舊快照。 |
+| [閱讀、翻譯與深度理解](./read-long-books/) | 核心、參考文件與程式相同；原安裝包保留，補明需求維護者與協作來源。 |
+| [LLM Council｜五方評議](./llm-council/) | 核心與參考文件相同；原包保留，概念參考與獨立實作的界線已說明。 |
+| [研究海報工作室](./research-poster-studio/) | v2.0 核心、參考文件與程式相同；原包保留，研究來源與驗證限制保留。 |
 
-新增包保留目前核心指令與程式；公開封裝省略未附可核對再散布授權的安裝圖示，細節見各 README 與雜湊清單。本次沒有調整既有三個技能的行為差異，也沒有處理桌面 Codex。
+六個公開包的完整 `SKILL.md` 均與目前 Work 相同。UI 封裝省略未核實授權的圖示及宿主產品清單，個別差異記在 README 與雜湊清單。**已安裝 Work 技能與桌面 Codex 均未修改。**
+
+完整比對、作者與授權判定、逐檔差異及未執行的測試，見 [WORK-SKILLS-AUDIT.md](./WORK-SKILLS-AUDIT.md)；機器可核對的結果見 [WORK-SKILLS-SNAPSHOT.json](./WORK-SKILLS-SNAPSHOT.json)。平台內建技能與外掛流程不作為個人技能的缺漏，也未重新散布其指令內容。
 
 ## English
 
@@ -47,18 +49,20 @@ Each Skill will be placed in its own subdirectory and will provide:
 A third-party Skill will only be added to this directory after confirming that its source and license permit public publication and redistribution.
 
 
-### Current Entries (2026-12-01)
+### Current Entries (2026-12-02)
 
-**Seven personal skills are listed: six downloadable packages and one source/usage reference.** These are publication states, not the enabled-skill count in Work.
+**Seven personal Work skills are readable and callable in this conversation: six public packages and one license hold.** Cloud skill text, current Work files and the actual GitHub ZIP contents were compared.
 
 | Skill | Publication status |
 |---|---|
-| [I Have ADHD](./i-have-adhd/) | Existing package; unchanged. |
+| [I Have ADHD](./i-have-adhd/) | Aligned with current Work core and invocation settings; pinned upstream, MIT notice and hashes added. Differing invocation flags are disclosed. |
 | [Doc Co-Authoring](./doc-coauthoring/) | Reference only; adapted package withheld pending clear upstream licensing. |
-| [Grill Me](./grill-me/) | Existing package; unchanged. |
-| [OKR](./okr/) | Existing package and validation record preserved. |
-| [Reading, Translation and Deep Understanding](./read-long-books/) | New package with bilingual documentation, sources and license. |
-| [LLM Council](./llm-council/) | New independent Work implementation with credited conceptual sources. |
-| [Research Poster Studio](./research-poster-studio/) | New v2.0 package with research sources and validation boundaries. |
+| [Grill Me](./grill-me/) | Aligned with Work; removed the old package's extra ban on interactive controls; Matt Pocock and MIT attribution retained. |
+| [OKR](./okr/) | Core matches; unverified icon removed; richer historical validation and prior hash snapshot preserved. |
+| [Reading, Translation and Deep Understanding](./read-long-books/) | Core, references and script match; package retained and authorship clarified. |
+| [LLM Council](./llm-council/) | Core and references match; package retained with conceptual sources and independent implementation boundaries. |
+| [Research Poster Studio](./research-poster-studio/) | v2.0 core, references and scripts match; package, research sources and validation limits retained. |
 
-The new packages preserve the existing core instructions and scripts. Installation-supplied icons without verified redistribution terms are omitted; see each README and manifest. Existing behavior differences in the other three skills and desktop Codex are outside this update.
+All six public SKILL.md files match current Work byte for byte. UI packaging omits unverified icons and host product lists; each README and manifest records the differences. **Installed Work skills and desktop Codex are unchanged.**
+
+See [WORK-SKILLS-AUDIT.md](./WORK-SKILLS-AUDIT.md) for comparison decisions, attribution, licensing and validation limits, and [WORK-SKILLS-SNAPSHOT.json](./WORK-SKILLS-SNAPSHOT.json) for machine-readable hashes. Built-in and plugin workflows are outside the personal-skill publication set; their instructions are not redistributed.

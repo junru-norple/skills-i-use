@@ -22,6 +22,8 @@ SHA-256 (`llm-council.zip`)：
 
 ## 繁體中文
 
+2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
+
 ### 關於這個 Skill
 
 這是參考 LLM Council 方法與五種思考視角後，依照我的 Work 使用需求重新撰寫的技能。它的任務是找出會影響結果的盲點、保留已做對的設計，並提出有來源、有修正方式且能驗證的建議。
@@ -91,6 +93,8 @@ SHA-256 (`llm-council.zip`)：
 
 ### 來源與授權
 
+需求與維護：**junru-norple**；與 **ChatGPT 協作撰寫**。這是依需求獨立撰寫的 Work 實作；參考概念、直接改編及第三方授權的界線依下列記錄。
+
 方法源流包括 [Andrej Karpathy 的 LLM Council](https://github.com/karpathy/llm-council)、[aiwithremy 發布、README 署名 Ole Lehmann 的五顧問版本](https://github.com/aiwithremy/claude-skills-llm-council)，以及曾比較的 [tonypalmisano Codex 版本](https://github.com/tonypalmisano/codex-skills-llm-council)。
 
 上述三個專案在本次核對版本均未找到明確授權檔，因此只標示概念參考，不附其原始提示、程式或範例。本包的繁體中文工作規則、證據要求、領域清單及提示是獨立撰寫內容，採 [MIT License](./LICENSE)。具體固定版本、參考關係與未採用項列在 [REFERENCES.md](./REFERENCES.md)。
@@ -114,6 +118,8 @@ SHA-256 (`llm-council.zip`)：
 ---
 
 ## English
+
+2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 
@@ -183,6 +189,8 @@ No Claude, Gemini or OpenRouter integration or API key setup is included. GPT re
 | `llm-council/references/roles-and-prompts.md` | Five lenses and prompts for initial and fresh-context cross-review. |
 
 ### Sources and License
+
+Requirements and maintenance: **junru-norple**, with **ChatGPT-assisted writing**. This is an independently written Work implementation; conceptual references, adaptations and third-party licensing boundaries are recorded below.
 
 The conceptual lineage includes [Andrej Karpathy’s LLM Council](https://github.com/karpathy/llm-council), [the five-advisor skill published by aiwithremy and credited to Ole Lehmann](https://github.com/aiwithremy/claude-skills-llm-council), and [tonypalmisano’s Codex adaptation](https://github.com/tonypalmisano/codex-skills-llm-council).
 

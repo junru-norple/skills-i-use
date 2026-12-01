@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "skill_name": "i-have-adhd",
+  "snapshot_date": "2026-12-02",
+  "purpose": "Publication snapshot of the currently callable personal Work skill.",
+  "core_and_script_changes": "SKILL.md, references/ and scripts/ are byte-for-byte identical to the current Work source.",
+  "packaging_changes": [
+    "Aligned the full SKILL.md with the current Work source, including invocation-related frontmatter.",
+    "Preserved current Work invocation policy; omitted unverified icons, icon fields and policy.products.",
+    "Omitted the Work-unrelated Gemini configuration where present.",
+    "Preserved exact upstream MIT notice and added attribution and per-file hashes."
+  ],
+  "source_file_sha256": {
+    "SKILL.md": "cae8c063977214b372c6897b7c93ac8faa573214a8635896f767e3bac092adf8",
+    "agents/gemini.toml": "c35d2c2afd463cfc772bcc98bf45e1c549f1a62529477f9e7e204b1276a40c5c",
+    "agents/openai.yaml": "024d421d093c1812f01396c7ea762b0f6e83baab1df15c515e0de1bbd02517c7",
+    "assets/icon.svg": "9be88f8dd4c5e658961515c71389eafd45142ffa68bcae58e8dcff57d178ed91"
+  },
+  "files_sha256": {
+    "LICENSE": "8acbb618089b738404f76ac60fca1aaa995d9a87995eddf95f0b777acd7f7d2c",
+    "REFERENCES.md": "fe68418d05c8537feddf6a1d48172857283e3e95c929eb58f6734f8531a4f574",
+    "SKILL.md": "cae8c063977214b372c6897b7c93ac8faa573214a8635896f767e3bac092adf8",
+    "agents/openai.yaml": "ec0edffe7266808fac66b412413de432a49f29df139453ee90434c9b4066fa82"
+  },
+  "manifest_scope": "All archive files except PACKAGE-MANIFEST.json itself. Source hashes identify the installed snapshot, not redistribution permission.",
+  "upstream": {
+    "repository": "ayghri/i-have-adhd",
+    "version": "0.2.0",
+    "commit": "7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d",
+    "license": "MIT",
+    "author": "Ayoub Ghriss"
+  }
+}

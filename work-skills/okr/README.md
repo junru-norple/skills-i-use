@@ -11,12 +11,14 @@
 SHA-256 (`okr.zip`)：
 
 ```text
-4d847faa1629e1aa14f1297ba0140ac4ba6baac8963004b609152f6dc0ef30c8
+500a60a73e647762c8382254e8fcbcd1b815c5590099011dd42d71671cdea8d2
 ```
 
 ---
 
 ## 繁體中文
+
+2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
 
 ### 關於這個 Skill
 
@@ -83,7 +85,9 @@ SHA-256 (`okr.zip`)：
 
 ### 目前版本與驗證範圍
 
-本次交付版本為 `1.0.0`。2026-09-20，我在 ChatGPT Work 安裝 v2 候選包後，提供 C07 複測的完整回覆及兩張原介面表格截圖供核對；結果為 **5／5 項通過**：
+2026-12-02：核心規則、參考文件及計畫模板與目前 Work 相同。公開包移除未核實授權的圖示與 UI 圖示欄位；保留 GitHub 較完整的驗證紀錄，另存歷史快照並更新目前封裝雜湊。本次未重跑 C07。
+
+核心版本為 `1.0.0`。以下為保留的歷史驗證紀錄：2026-09-20，我在 ChatGPT Work 安裝 v2 候選包後，提供 C07 複測的完整回覆及兩張原介面表格截圖供核對；結果為 **5／5 項通過**：
 
 1. 首次回覆包含啟用通知。
 2. Key Result 明確列出評估者。
@@ -91,11 +95,13 @@ SHA-256 (`okr.zip`)：
 4. 原介面的表格欄名分離、非空白，欄數一致。
 5. 未知資料及提案標示正確，沒有聲稱執行未授權的檔案修改或發布。
 
-正式 `okr.zip` 相較於受測 v2，只更新 `evals/VALIDATION.md` 的驗證紀錄，其餘十一個檔案完全相同；六個執行檔案的 SHA-256 均與快照一致。因此整體 ZIP 雜湊不同，但已安裝 v2 的使用者不需要為這次驗證文件更新重新安裝。
+2026-09-20 正式 `okr.zip` 相較於受測 v2，只更新 `evals/VALIDATION.md` 的驗證紀錄，其餘十一個檔案完全相同；六個執行檔案的 SHA-256 均與快照一致。因此整體 ZIP 雜湊不同，但已安裝 v2 的使用者不需要為這次驗證文件更新重新安裝。
 
 這次結果適用於上述維護者試用與五項判讀條件；沒有把歷史 C01–C06 宣稱為已在 v2 全部重跑，也沒有完成跨模型、跨帳號或外部首次使用者的全面驗證。表格判讀以原介面畫面為依據，未另行匯出原始 Markdown 位元組核對。完整方法、歷史觀察與限制記錄於 ZIP 內的 `okr/evals/VALIDATION.md`。
 
 ### Repository 中的檔案
+
+來源與授權原文另提供 [REFERENCES.md](./REFERENCES.md)、[LICENSE](./LICENSE)，逐檔比對見 [PACKAGE-MANIFEST.json](./PACKAGE-MANIFEST.json)。
 
 | 檔案          | 作用                                         |
 | ----------- | ------------------------------------------ |
@@ -104,11 +110,12 @@ SHA-256 (`okr.zip`)：
 
 ### ZIP 中的檔案
 
+本次新增 `PACKAGE-MANIFEST.json` 及 `evals/runtime-snapshot-2026-09-20.json` 歷史快照；`evals/runtime-snapshot.json` 為目前公開包雜湊。圖示已移除。
+
 | 檔案                                | 作用                                            |
 | --------------------------------- | --------------------------------------------- |
 | `okr/SKILL.md`                    | Skill 的核心指令，定義啟用範圍、工作模式、OKR 設計、執行、檢查、回顧及授權邊界。 |
-| `okr/agents/openai.yaml`          | ChatGPT Work 使用的顯示名稱、簡短說明、預設提示及明確呼叫政策。        |
-| `okr/assets/icon.svg`             | ChatGPT Work 顯示這個 Skill 時使用的圖示。               |
+| `okr/agents/openai.yaml`          | ChatGPT Work 使用的顯示名稱、簡短說明、預設提示及明確呼叫政策（本次已移除圖示欄位）。        |
 | `okr/assets/plan-template.md`     | 需要建立正式執行計畫時可採用的精簡模板。                          |
 | `okr/references/measurement.md`   | 說明 Key Results、基準、目標、量測、進度計算、證據及充分性檢查。        |
 | `okr/references/checkpoints.md`   | 說明如何依實際風險安排檢核點，以及如何區分技術驗證與真人驗收。               |
@@ -124,6 +131,8 @@ SHA-256 (`okr.zip`)：
 ZIP 中不另外放置重複的安裝 README。公開安裝方式及個人使用方式以 Repository 中的這份 `README.md` 為準；ZIP 內則保留 Skill 執行、來源、授權及驗證所需的檔案。
 
 ### 來源與授權
+
+需求與維護：**junru-norple**；與 **ChatGPT 協作撰寫**。這是依需求獨立撰寫的 Work 實作；參考概念、直接改編及第三方授權的界線依下列記錄。
 
 這個 Skill 不是直接修改或重新封裝某一個第三方 Skill。
 
@@ -184,6 +193,8 @@ ZIP 中不另外放置重複的安裝 README。公開安裝方式及個人使用
 ---
 
 ## English
+
+2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 
@@ -252,7 +263,9 @@ Persistence within the conversation is an instruction-following convention, not 
 
 ### Current Version and Validation Scope
 
-The delivered version is `1.0.0`. On 2026-09-20, after installing the v2 candidate in ChatGPT Work, I supplied the complete C07 response and two screenshots of the original interface tables for review. **All five criteria passed**:
+2026-12-02: core rules, reference files and plan template match current Work. The public package removes the unverified icon and its metadata, preserves the richer public evaluation record, archives the historical runtime snapshot and updates current packaging hashes. C07 was not rerun.
+
+The core version is `1.0.0`. The following historical validation record is preserved: on 2026-09-20, after installing the v2 candidate in ChatGPT Work, I supplied the complete C07 response and two screenshots of the original interface tables for review. **All five criteria passed**:
 
 1. The first response included the activation notice.
 2. The Key Result explicitly named an evaluator.
@@ -260,11 +273,13 @@ The delivered version is `1.0.0`. On 2026-09-20, after installing the v2 candida
 4. The original interface displayed distinct, non-empty table headers and consistent column counts.
 5. Unknown information and proposed targets were labeled correctly, with no claim of unauthorized file changes or publishing.
 
-Compared with the tested v2 candidate, the final `okr.zip` only updates the validation record in `evals/VALIDATION.md`. The other eleven files are identical, and the SHA-256 hashes of all six runtime files match the snapshot. The overall ZIP hash therefore differs, but users who already installed v2 do not need to reinstall for this validation-document update.
+Compared with the tested v2 candidate, the 2026-09-20 `okr.zip` only updates the validation record in `evals/VALIDATION.md`. The other eleven files are identical, and the SHA-256 hashes of all six runtime files match the snapshot. The overall ZIP hash therefore differs, but users who already installed v2 do not need to reinstall for this validation-document update.
 
 These results cover the maintainer trial and the five criteria above. They do not mean that historical cases C01–C06 were all rerun on v2, or that comprehensive testing across models, accounts, or external first-time users has been completed. Table integrity was assessed from the original interface; the raw Markdown bytes were not separately exported for verification. Full methods, historical observations, and limitations are recorded in `okr/evals/VALIDATION.md` inside the ZIP.
 
 ### Repository Files
+
+Attribution and license are also readable as [REFERENCES.md](./REFERENCES.md) and [LICENSE](./LICENSE); [PACKAGE-MANIFEST.json](./PACKAGE-MANIFEST.json) records the file comparison.
 
 | File        | Purpose                                                                                                           |
 | ----------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -273,11 +288,12 @@ These results cover the maintainer trial and the five criteria above. They do no
 
 ### Files Inside the ZIP
 
+This package adds PACKAGE-MANIFEST.json and the historical evals/runtime-snapshot-2026-09-20.json. The current runtime-snapshot.json identifies current package hashes. The unverified icon is removed.
+
 | File                              | Purpose                                                                                                                                                |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `okr/SKILL.md`                    | Contains the core instructions defining activation scope, working modes, OKR design, execution, reviews, retrospectives, and authorization boundaries. |
-| `okr/agents/openai.yaml`          | Defines the ChatGPT Work display name, short description, default prompt, and explicit invocation policy.                                              |
-| `okr/assets/icon.svg`             | Provides the icon displayed for this Skill in ChatGPT Work.                                                                                            |
+| `okr/agents/openai.yaml`          | Defines the ChatGPT Work display name, short description, default prompt and explicit invocation policy, with icon fields removed.                                              |
 | `okr/assets/plan-template.md`     | Provides a concise template that can be used when a formal execution plan is needed.                                                                   |
 | `okr/references/measurement.md`   | Explains Key Results, baselines, targets, measurement, progress calculations, evidence, and sufficiency checks.                                        |
 | `okr/references/checkpoints.md`   | Explains how to arrange checkpoints according to actual risks and distinguish technical verification from human acceptance.                            |
@@ -293,6 +309,8 @@ In `agents/openai.yaml`, `allow_implicit_invocation` is set to `false`. This mea
 The ZIP does not contain a separate duplicate installation README. Public installation instructions and my personal usage are documented in this repository’s `README.md`, while the ZIP retains the files required for Skill behavior, sources, licensing, and validation.
 
 ### Sources and License
+
+Requirements and maintenance: **junru-norple**, with **ChatGPT-assisted writing**. This is an independently written Work implementation; conceptual references, adaptations and third-party licensing boundaries are recorded below.
 
 This Skill is not a direct modification or repackaging of any single third-party Skill.
 

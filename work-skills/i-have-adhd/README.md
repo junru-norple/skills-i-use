@@ -6,11 +6,13 @@
 
 [下載 i-have-adhd.zip](./i-have-adhd.zip)
 
-SHA-256：`a8cd3d8047b3f49bfbf05d6c069d022cafd301457abe9e4a267ad6681391253b`
+SHA-256：`0c0eed1085eb8db3f1eaf6a56f9ba543d2298ea40f416863ad805c8d1d20db53`
 
 ---
 
 ## 繁體中文
+
+2026-12-02：已與當前可呼叫的 Work 來源逐檔複查；[完整比對與保留原因](../WORK-SKILLS-AUDIT.md)。
 
 ### 關於這個 Skill
 
@@ -47,9 +49,11 @@ SHA-256：`a8cd3d8047b3f49bfbf05d6c069d022cafd301457abe9e4a267ad6681391253b`
 3. Skill 會要求後續回覆在同一個對話中持續採用 ADHD 友善格式。
 4. 如需停止，可輸入 `stop adhd mode` 或 `normal mode`。
 
-此版本不會自動啟動。只有明確呼叫後，才會加入目前對話。
+目前 Work 設定同時含 `disable-model-invocation: true` 與 `allow_implicit_invocation: true`，本次公開包如實保留；不能僅據此保證宿主會自動啟動或禁止自動啟動。使用時請透過選單或 `@I Have ADHD` 明確選取。
 
 ### Repository 中的檔案
+
+來源、原作者授權原文及逐檔雜湊亦可直接查閱：[REFERENCES.md](./REFERENCES.md)、[LICENSE](./LICENSE)、[PACKAGE-MANIFEST.json](./PACKAGE-MANIFEST.json)。
 
 | 檔案                | 作用                                |
 | ----------------- | --------------------------------- |
@@ -58,13 +62,15 @@ SHA-256：`a8cd3d8047b3f49bfbf05d6c069d022cafd301457abe9e4a267ad6681391253b`
 
 ### ZIP 中的檔案
 
+本次另加入 `REFERENCES.md`（來源與封裝差異）及 `PACKAGE-MANIFEST.json`（逐檔 SHA-256）。
+
 | 檔案                               | 作用                                     |
 | -------------------------------- | -------------------------------------- |
 | `i-have-adhd/SKILL.md`           | Skill 的核心指令，定義持續生效方式、ADHD 友善回覆原則及輸出規則。 |
 | `i-have-adhd/agents/openai.yaml` | ChatGPT Work 使用的顯示名稱、簡短說明、預設提示及呼叫政策。   |
 | `i-have-adhd/LICENSE`            | 原專案的完整 MIT 授權條款及原作者著作權聲明。              |
 
-`agents/openai.yaml` 中的 `allow_implicit_invocation` 設為 `false`，代表這個 Skill 必須由使用者明確呼叫，不會自動加入對話。
+此公開包保留目前 Work 的 `allow_implicit_invocation: true`，也保留 `SKILL.md` 的 `disable-model-invocation: true`；設定差異與實際啟動行為的驗證限制見 [REFERENCES.md](./REFERENCES.md)。
 
 ### 來源與授權
 
@@ -72,8 +78,8 @@ SHA-256：`a8cd3d8047b3f49bfbf05d6c069d022cafd301457abe9e4a267ad6681391253b`
 | ------- | ---------------------------------------------------------------------- |
 | 原作者     | Ayoub Ghriss                                                           |
 | 原始專案    | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd)            |
-| 採用的上游版本 | [0.2.0](https://github.com/ayghri/i-have-adhd/blob/main/package.json)  |
-| 授權      | [MIT License](https://github.com/ayghri/i-have-adhd/blob/main/LICENSE) |
+| 採用的上游版本 | [0.2.0](https://github.com/ayghri/i-have-adhd/blob/7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d/package.json)  |
+| 授權      | [MIT License](https://github.com/ayghri/i-have-adhd/blob/7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d/LICENSE) |
 
 MIT License 允許使用、複製、修改、發布及重新散布。本安裝包保留完整的原作者著作權聲明與 MIT 授權條款。
 
@@ -81,11 +87,11 @@ MIT License 允許使用、複製、修改、發布及重新散布。本安裝�
 
 ### 主要修改
 
-1. 將說明與封裝內容調整為主要適用於 ChatGPT Work。
-2. 移除 ChatGPT Work 不需要的 `agents/gemini.toml`。
-3. 將完整的原始 MIT `LICENSE` 加入安裝包。
-4. 將 `allow_implicit_invocation` 設為 `false`，改成手動呼叫。
-5. 移除目前驗證器不支援的 `disable-model-invocation` 欄位，並整理 metadata 格式；原本的核心回覆規則保持不變。
+1. 2026-12-02 以目前 Work 的完整 `SKILL.md` 同步公開包，正文與固定上游 0.2.0 相同。
+2. 保留當前檔頭、Hermes metadata 與 UI 呼叫政策；如實揭露兩個呼叫旗標的差異。
+3. 不帶出圖示及其欄位、宿主產品清單與 Work 不使用的 Gemini 設定。
+4. 保留 Ayoub Ghriss 的完整 MIT 聲明，新增固定來源連結與逐檔雜湊。
+5. 這是公開包同步；未修改已安裝技能，未升級到新上游版，也未重新上傳驗證匯入。
 
 ### 隱私與安全
 
@@ -103,6 +109,8 @@ MIT License 允許使用、複製、修改、發布及重新散布。本安裝�
 ---
 
 ## English
+
+2026-12-02: rechecked against the current callable Work source; see the [comparison and publication decisions](../WORK-SKILLS-AUDIT.md).
 
 ### About This Skill
 
@@ -139,9 +147,11 @@ It instructs ChatGPT to:
 3. The Skill instructs ChatGPT to continue using the ADHD-friendly format for the remainder of the same conversation.
 4. To stop it, I enter `stop adhd mode` or `normal mode`.
 
-This version does not activate automatically. It is added to a conversation only after explicit invocation.
+The current Work snapshot contains both disable-model-invocation: true and allow_implicit_invocation: true. Both are retained without assuming host precedence or promising automatic behavior. Explicitly select the skill for predictable usage.
 
 ### Repository Files
+
+Attribution, the exact upstream license and file hashes are also readable as [REFERENCES.md](./REFERENCES.md), [LICENSE](./LICENSE), and [PACKAGE-MANIFEST.json](./PACKAGE-MANIFEST.json).
 
 | File              | Purpose                                                                                              |
 | ----------------- | ---------------------------------------------------------------------------------------------------- |
@@ -150,13 +160,15 @@ This version does not activate automatically. It is added to a conversation only
 
 ### Files Inside the ZIP
 
+The archive also includes REFERENCES.md for attribution and packaging differences, and PACKAGE-MANIFEST.json for per-file SHA-256 hashes.
+
 | File                             | Purpose                                                                                                    |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `i-have-adhd/SKILL.md`           | Contains the core instructions, persistence behavior, ADHD-friendly response principles, and output rules. |
 | `i-have-adhd/agents/openai.yaml` | Defines the ChatGPT Work display name, short description, default prompt, and invocation policy.           |
 | `i-have-adhd/LICENSE`            | Contains the complete upstream MIT License and original copyright notice.                                  |
 
-In `agents/openai.yaml`, `allow_implicit_invocation` is set to `false`. This means the Skill must be explicitly invoked and will not be added to conversations automatically.
+The UI policy retains allow_implicit_invocation: true while SKILL.md retains disable-model-invocation: true. See REFERENCES.md for this unresolved host-behavior boundary.
 
 ### Source and License
 
@@ -164,8 +176,8 @@ In `agents/openai.yaml`, `allow_implicit_invocation` is set to `false`. This mea
 | --------------------- | ---------------------------------------------------------------------- |
 | Original author       | Ayoub Ghriss                                                           |
 | Upstream project      | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd)            |
-| Upstream version used | [0.2.0](https://github.com/ayghri/i-have-adhd/blob/main/package.json)  |
-| License               | [MIT License](https://github.com/ayghri/i-have-adhd/blob/main/LICENSE) |
+| Upstream version used | [0.2.0](https://github.com/ayghri/i-have-adhd/blob/7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d/package.json)  |
+| License               | [MIT License](https://github.com/ayghri/i-have-adhd/blob/7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d/LICENSE) |
 
 The MIT License permits use, copying, modification, publication, and redistribution. This installation package retains the complete original copyright notice and MIT License terms.
 
@@ -173,11 +185,11 @@ This is a modified package prepared for my ChatGPT Work usage. It is not an offi
 
 ### Main Changes
 
-1. Adjusts its description and package contents primarily for ChatGPT Work.
-2. Removes `agents/gemini.toml`, which is not needed by ChatGPT Work.
-3. Includes the complete upstream MIT `LICENSE` in the installation package.
-4. Sets `allow_implicit_invocation` to `false` for explicit-only invocation.
-5. Removes the unsupported `disable-model-invocation` field and normalizes the metadata format while preserving the original core response rules.
+1. Synchronizes the complete current Work SKILL.md on 2026-12-02; its body matches pinned upstream 0.2.0.
+2. Preserves current frontmatter, Hermes metadata and invocation policy, and discloses the two differing flags.
+3. Omits unverified icons, their metadata, host product lists and the Work-unrelated Gemini configuration.
+4. Retains Ayoub Ghriss’s complete MIT notice and adds pinned attribution and file hashes.
+5. Updates the public package without changing the installed skill, upgrading upstream, or claiming a fresh import test.
 
 ### Privacy and Safety
 
