@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "skill_name": "llm-council",
+  "snapshot_date": "2026-12-01",
+  "purpose": "Publication package of the existing Work skill; not a new behavior release.",
+  "core_version": "Work snapshot 2026-12-01",
+  "core_and_script_changes": "none",
+  "packaging_changes": [
+    "Omitted installation-supplied assets/icon.svg because no redistribution license accompanied it.",
+    "Removed icon_small, icon_large and policy.products from agents/openai.yaml; preserved existing invocation policy.",
+    "Added LICENSE, REFERENCES.md and this manifest."
+  ],
+  "source_file_sha256": {
+    "SKILL.md": "ecf55e8f1356aee34236ceeae23b69db6c546091d3138060c80e15e1fc1339c2",
+    "agents/openai.yaml": "8571026551d741c25ceef7eb61f24a41c810fab967249a88e142a0a219a1114b",
+    "references/domain-lenses.md": "9106938c8f14edf6a2c2117ab79651f00031bfca2716e98f6d947c3cf999f2ae",
+    "references/output-contract.md": "b3d17b53fb529e118313d3953887433339c234dca48e5bce075ed61c564f6dc2",
+    "references/roles-and-prompts.md": "4b2e4d0d465a03ef09b4117f836c20e9caf7ba25fad3c5af05618092b7d62dd7"
+  },
+  "files_sha256": {
+    "LICENSE": "2530859a38957f5876757389e49a1c628b67f8863ea62946cda98748b9e6fa55",
+    "REFERENCES.md": "76daa86292279fc3bc2f5169cbf55f8e417385b7b8c4338abd5af97da11d8dc2",
+    "SKILL.md": "ecf55e8f1356aee34236ceeae23b69db6c546091d3138060c80e15e1fc1339c2",
+    "agents/openai.yaml": "2b4cb243a1f0e3d0030a1a12746ae56794878376a00ed12bcb8b49c2b30bc500",
+    "references/domain-lenses.md": "9106938c8f14edf6a2c2117ab79651f00031bfca2716e98f6d947c3cf999f2ae",
+    "references/output-contract.md": "b3d17b53fb529e118313d3953887433339c234dca48e5bce075ed61c564f6dc2",
+    "references/roles-and-prompts.md": "4b2e4d0d465a03ef09b4117f836c20e9caf7ba25fad3c5af05618092b7d62dd7"
+  },
+  "manifest_self_excluded": true
+}

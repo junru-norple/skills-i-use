@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "skill_name": "read-long-books",
+  "snapshot_date": "2026-12-01",
+  "purpose": "Publication package of the existing Work skill; not a new behavior release.",
+  "core_version": "Work snapshot 2026-12-01",
+  "core_and_script_changes": "none",
+  "packaging_changes": [
+    "Omitted installation-supplied assets/icon.svg because no redistribution license accompanied it.",
+    "Removed icon_small, icon_large and policy.products from agents/openai.yaml; preserved existing invocation policy.",
+    "Added LICENSE, REFERENCES.md and this manifest."
+  ],
+  "source_file_sha256": {
+    "SKILL.md": "186fea91d831f0a7b2f6e6001b61c218175807500b60347c0a0e4f85db27b033",
+    "agents/openai.yaml": "a206d765c4993d1e5d0fa75b107959dd944c5f91f5d0ae2d76fb527e63f8e18e",
+    "references/evidence-and-teaching.md": "7e29df88175b1a5619ab792f0eabfe61eadaf89ffba3a71cbba9f77a9e21e2ef",
+    "references/output-contracts.md": "1793e1f3e14f50537eb4e57779a697a78efbd7fa0c46509b0f7a143d00a38173",
+    "references/processing.md": "d76da92a1e65016b11621fecfe8b75817f3f47491396343f4e1713c47597b33f",
+    "scripts/pdf_packets.py": "a5c29fd196b88e38266ebdf45381e466d8807f2329c63fc5b32ed9d431f279b1"
+  },
+  "files_sha256": {
+    "LICENSE": "2530859a38957f5876757389e49a1c628b67f8863ea62946cda98748b9e6fa55",
+    "REFERENCES.md": "cac57d94eea56f90e0db33762385b7999694f4649a0f1909b807ddd0a725228b",
+    "SKILL.md": "186fea91d831f0a7b2f6e6001b61c218175807500b60347c0a0e4f85db27b033",
+    "agents/openai.yaml": "337957ccbbf340792e23ec9c521e566c306c8f9c29340ac4e1b5d9b1b02d4ea4",
+    "references/evidence-and-teaching.md": "7e29df88175b1a5619ab792f0eabfe61eadaf89ffba3a71cbba9f77a9e21e2ef",
+    "references/output-contracts.md": "1793e1f3e14f50537eb4e57779a697a78efbd7fa0c46509b0f7a143d00a38173",
+    "references/processing.md": "d76da92a1e65016b11621fecfe8b75817f3f47491396343f4e1713c47597b33f",
+    "scripts/pdf_packets.py": "a5c29fd196b88e38266ebdf45381e466d8807f2329c63fc5b32ed9d431f279b1"
+  },
+  "manifest_self_excluded": true
+}

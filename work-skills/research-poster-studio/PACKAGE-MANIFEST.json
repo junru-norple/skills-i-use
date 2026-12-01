@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "skill_name": "research-poster-studio",
+  "snapshot_date": "2026-12-01",
+  "purpose": "Publication package of the existing Work skill; not a new behavior release.",
+  "core_version": "2.0",
+  "core_and_script_changes": "none",
+  "packaging_changes": [
+    "Omitted installation-supplied assets/icon.svg because no redistribution license accompanied it.",
+    "Removed icon_small, icon_large and policy.products from agents/openai.yaml; preserved existing invocation policy.",
+    "Added LICENSE, REFERENCES.md and this manifest."
+  ],
+  "source_file_sha256": {
+    "SKILL.md": "b786c9034f9f0bc96dca99736c72766dd446c038472644b8e20e47c7bbadfea8",
+    "agents/openai.yaml": "fc9bbc83e4cbbab66f287c7cb7c7a560546a0236132372c448462c9430571132",
+    "references/canva.md": "8c7395bd9717de0785e6722cdb29c216a0a88c25cb885d5916ab254bccd46020",
+    "references/data-routing.md": "26bff062fdd7e89b2e632edb394068a70a25d43a56dbd22bd514380ed719ab34",
+    "references/evidence.md": "2f1db215c0dd45b9cb3478b34ef0ad6d8c31d4755fe458623afbdcca007c8bf5",
+    "references/large-corpus.md": "5d48bd612b6290d2ea0ea692bab6744e9ad4f1b37a05ee2e6d0fdb44b29ab13e",
+    "references/layout-and-quality.md": "ea7643b2ad9fdc9bb8ddccbfd4b0152311b2420c77ac6dd3b68b6a3437384bf4",
+    "references/manifest.md": "1a7f9610b65892ed1423f51cfa87f5cee4404851d50807d967892543ef5ac4bf",
+    "references/research-basis.md": "a2909e92874867f4516259526515c40ce1852f8a44c9f9d378362e24e86e9457",
+    "references/review-and-completion.md": "36000134f6563ac0dc9766193eaab5fcb06a4c44819ae54efdcfe5f8cfa317d6",
+    "references/tools-and-portability.md": "9253f1b4564aba1c86e8afe1b4052d445529ae615e3e1ea5c4f6c1646dd1d3fe",
+    "references/validation.md": "bd8cdf872e74d04975ecb6ec34888605bf2038d96bc0bee664c1d56b331eabeb",
+    "scripts/corpus.py": "989ebdf289fdd45b8fceb10e4940b61ece706579f44856437147e5a9cde54575",
+    "scripts/poster_preflight.py": "5e0f939b60b4acc9579f6240d2de2431be0af672a26e3253d4a94c93b410017a",
+    "scripts/smoke_test.py": "57bd3a27bac182e1031184967f2538b639734cd41e6b09d4c0cf6632bd919dc5",
+    "scripts/table_profile.py": "ef8ee9a9c16cc343c4b1930249d439e8ab4a94f54900d2e6702e7beaaa620591"
+  },
+  "files_sha256": {
+    "LICENSE": "2530859a38957f5876757389e49a1c628b67f8863ea62946cda98748b9e6fa55",
+    "REFERENCES.md": "6ffe81bcbe460fb6d286f7e1448edd9d482bed021acaba336149c23a8387413c",
+    "SKILL.md": "b786c9034f9f0bc96dca99736c72766dd446c038472644b8e20e47c7bbadfea8",
+    "agents/openai.yaml": "b26b5f42c5e140d65554c7ff8f3364c34d0bb636843d8cd5b852e78d9b70eb35",
+    "references/canva.md": "8c7395bd9717de0785e6722cdb29c216a0a88c25cb885d5916ab254bccd46020",
+    "references/data-routing.md": "26bff062fdd7e89b2e632edb394068a70a25d43a56dbd22bd514380ed719ab34",
+    "references/evidence.md": "2f1db215c0dd45b9cb3478b34ef0ad6d8c31d4755fe458623afbdcca007c8bf5",
+    "references/large-corpus.md": "5d48bd612b6290d2ea0ea692bab6744e9ad4f1b37a05ee2e6d0fdb44b29ab13e",
+    "references/layout-and-quality.md": "ea7643b2ad9fdc9bb8ddccbfd4b0152311b2420c77ac6dd3b68b6a3437384bf4",
+    "references/manifest.md": "1a7f9610b65892ed1423f51cfa87f5cee4404851d50807d967892543ef5ac4bf",
+    "references/research-basis.md": "a2909e92874867f4516259526515c40ce1852f8a44c9f9d378362e24e86e9457",
+    "references/review-and-completion.md": "36000134f6563ac0dc9766193eaab5fcb06a4c44819ae54efdcfe5f8cfa317d6",
+    "references/tools-and-portability.md": "9253f1b4564aba1c86e8afe1b4052d445529ae615e3e1ea5c4f6c1646dd1d3fe",
+    "references/validation.md": "bd8cdf872e74d04975ecb6ec34888605bf2038d96bc0bee664c1d56b331eabeb",
+    "scripts/corpus.py": "989ebdf289fdd45b8fceb10e4940b61ece706579f44856437147e5a9cde54575",
+    "scripts/poster_preflight.py": "5e0f939b60b4acc9579f6240d2de2431be0af672a26e3253d4a94c93b410017a",
+    "scripts/smoke_test.py": "57bd3a27bac182e1031184967f2538b639734cd41e6b09d4c0cf6632bd919dc5",
+    "scripts/table_profile.py": "ef8ee9a9c16cc343c4b1930249d439e8ab4a94f54900d2e6702e7beaaa620591"
+  },
+  "manifest_self_excluded": true
+}
