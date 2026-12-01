@@ -1,0 +1,13 @@
+interface:
+  display_name: 研究海報工作室
+  short_description: 分批整理混合研究資料、追溯證據，以 Canva 優先製作適合尺寸的可編輯海報
+  default_prompt: 使用 $research-poster-studio 盤點我提供的研究資料，按規模分批分析、保存進度與核對來源，優先在 Canva
+    製作符合紙張尺寸的可編輯海報，實際檢查並修改到我確認成品。
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - atlas
+  allow_implicit_invocation: true

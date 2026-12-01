@@ -6,6 +6,10 @@
 
 這個資料夾收錄我目前實際在 Codex 中使用的 Agent Skills。
 
+* [Ponytail](./Ponytail/README.md)
+* [frontend-design](./frontend-design/README.md)
+* [研究海報工作室 2.0｜Research Poster Studio 2.0](./research-poster-studio/README.md)
+
 每個 Skill 都會放在獨立的子資料夾中，並提供：
 
 * Skill 的用途
@@ -19,6 +23,10 @@
 ## English
 
 This directory contains the Agent Skills I currently use in Codex.
+
+* [Ponytail](./Ponytail/README.md)
+* [frontend-design](./frontend-design/README.md)
+* [研究海報工作室 2.0｜Research Poster Studio 2.0](./research-poster-studio/README.md)
 
 Each Skill will be placed in its own subdirectory and will provide:
 

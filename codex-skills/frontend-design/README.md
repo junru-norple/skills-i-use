@@ -16,7 +16,7 @@
 
 ### 使用
 
-在 Skill 選單選取 `frontend-design`，再描述需求。
+在 Codex 輸入框輸入 `$frontend-design`，或從 Skill 選單選取 `frontend-design`，再描述需求。
 
 CLI 範例：
 
@@ -29,9 +29,9 @@ $frontend-design
 
 作者：Anthropic · [上游來源與選用版本](https://github.com/anthropics/skills/tree/b29e7cf65e5cb78a5ac33d582270551bc74a14eb/skills/frontend-design) · [上游授權：Apache-2.0](https://github.com/anthropics/skills/blob/b29e7cf65e5cb78a5ac33d582270551bc74a14eb/skills/frontend-design/LICENSE.txt)
 
-安裝使用固定版本，保留上游內容、授權及啟用設定。
+安裝使用固定版本 `b29e7cf`，保留上游 `SKILL.md` 和 `LICENSE.txt` 的原始內容。Codex 的 `agents/openai.yaml` 設有 `policy.allow_implicit_invocation: false`，與我的本機手動呼叫設定一致。
 
-註：安裝 Prompt 僅在維護者的電腦上測試過，尚未在全新 Windows 環境或其他電腦上測試。
+已核對本機安裝的版本及手動設定。更新後的安裝 Prompt 尚未重跑。
 
 ---
 
@@ -51,7 +51,7 @@ The prompt instructs Codex to check first and stop if an installation exists, wi
 
 ### Use
 
-Select `frontend-design` from the Skill picker, then describe the task.
+Enter `$frontend-design` in Codex or select `frontend-design` from the Skill picker, then describe the task.
 
 CLI example:
 
@@ -65,6 +65,6 @@ including featured books and upcoming events.
 
 Author: Anthropic · [Upstream source and selected revision](https://github.com/anthropics/skills/tree/b29e7cf65e5cb78a5ac33d582270551bc74a14eb/skills/frontend-design) · [Upstream license: Apache-2.0](https://github.com/anthropics/skills/blob/b29e7cf65e5cb78a5ac33d582270551bc74a14eb/skills/frontend-design/LICENSE.txt)
 
-Installation uses a pinned revision and preserves upstream content, licensing, and invocation settings.
+Installation uses the pinned revision `b29e7cf` and preserves the upstream `SKILL.md` and `LICENSE.txt` byte for byte. In Codex, `agents/openai.yaml` sets `policy.allow_implicit_invocation: false`, matching my local explicit-invocation setup.
 
-Note: The installation prompt has only been tested on the maintainer's computer. It has not been tested in a clean Windows environment or on other computers.
+The installed revision and explicit-invocation setting have been verified locally. The revised installation prompt has yet to be rerun.

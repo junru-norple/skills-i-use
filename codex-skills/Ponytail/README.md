@@ -16,7 +16,7 @@
 
 ### 使用
 
-在 Skill 選單選取 `ponytail`，再描述需求。
+在 Codex 輸入框輸入 `$ponytail`，或從 Skill 選單選取 `ponytail`，再描述需求。
 
 CLI 範例：
 
@@ -33,7 +33,7 @@ $ponytail full
 
 作者：Dietrich Gebert · [上游來源與選用版本（v4.10.0）](https://github.com/DietrichGebert/ponytail/tree/1d95ff7d39de12d87014ea40d4e22201bddc501b/skills/ponytail) · [上游授權：MIT](https://github.com/DietrichGebert/ponytail/blob/1d95ff7d39de12d87014ea40d4e22201bddc501b/LICENSE)
 
-安裝使用固定版本，保留上游指令及授權，並設定為手動呼叫才啟動。
+安裝使用固定版本，保留上游指令及授權。Codex 的 `agents/openai.yaml` 設有 `policy.allow_implicit_invocation: false`，與我的本機手動呼叫設定一致。
 
 註：安裝 Prompt 僅在維護者的電腦上測試過，尚未在全新 Windows 環境或其他電腦上測試。
 
@@ -55,7 +55,7 @@ The prompt instructs Codex to check first and stop if an installation exists, wi
 
 ### Use
 
-Select `ponytail` from the Skill picker, then describe the task.
+Enter `$ponytail` in Codex or select `ponytail` from the Skill picker, then describe the task.
 
 CLI example:
 
@@ -73,6 +73,6 @@ The upstream instructions keep Ponytail active in the current conversation after
 
 Author: Dietrich Gebert · [Upstream source and selected version (v4.10.0)](https://github.com/DietrichGebert/ponytail/tree/1d95ff7d39de12d87014ea40d4e22201bddc501b/skills/ponytail) · [Upstream license: MIT](https://github.com/DietrichGebert/ponytail/blob/1d95ff7d39de12d87014ea40d4e22201bddc501b/LICENSE)
 
-Installation uses a pinned revision, preserves upstream instructions and licensing, and configures explicit invocation.
+Installation uses a pinned revision and preserves the upstream instructions and license. In Codex, `agents/openai.yaml` sets `policy.allow_implicit_invocation: false`, matching my local explicit-invocation setup.
 
 Note: The installation prompt has only been tested on the maintainer's computer. It has not been tested in a clean Windows environment or on other computers.
