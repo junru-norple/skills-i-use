@@ -1,54 +1,24 @@
-請在 Windows 本機 Codex 安裝研究海報工作室 2.0。
-中英文是同一個任務，只執行一次。以繁體中文為準，回覆沿用使用者的語言。
+請在 Windows 本機 Codex 安裝研究海報工作室 2.0。中英文說明只執行一次，以繁體中文為準。
 
 Repository: https://github.com/junru-norple/skills-i-use
-Ref: main
 Version: 2.0
+Commit: 901bc6682afb79b7b338b980fab7d49aa3289875
 Skill directory: codex-skills/research-poster-studio/skill
 Skill name: research-poster-studio
 Destination: %USERPROFILE%\.agents\skills\research-poster-studio
 License: LICENSE (MIT, Copyright (c) 2026 junru-norple)
+SHA-256 manifest: https://github.com/junru-norple/skills-i-use/blob/901bc6682afb79b7b338b980fab7d49aa3289875/codex-skills/research-poster-studio/INSTALL_PROMPT.txt#L36
 
-1. 檢查目的地與 Codex 的既有同名技能。
-確認 Windows 使用者目錄與現有技能來源。若同名技能或目的地已存在，回報目前路徑與可核對的版本後停止。
-
-2. 在暫存資料夾驗證 2.0 安裝內容。
-將上方的 main 解析為一個 commit，從同一個 commit 取得指定的 skill 目錄。依文末清單取得檔案並逐一核對原始位元組的 SHA-256，若缺少檔案或雜湊不符就停止。確認 SKILL.md 的 name 為 research-poster-studio，並保留 agents/openai.yaml、assets、references、scripts 和完整 LICENSE。
-
-3. 安裝並驗證辨識狀態。
-再次確認目的地仍不存在，再將已驗證的檔案安裝到上述使用者技能目錄。核對安裝後的檔案雜湊，保留 agents/openai.yaml 的 allow_implicit_invocation: true。若本機 Codex 提供技能清單或載入診斷，核對技能名稱及路徑。若有可用的 Python，執行 python -X utf8 -B "<安裝位置>\scripts\smoke_test.py" 可做離線檢查。
-
-4. 回報實際結果。
-列出安裝位置、來源 commit、MIT 授權、檔案驗證與 Codex 辨識結果。若執行離線檢查，回報通過與略過的項目。在 Codex 使用 $research-poster-studio 呼叫。安裝後若選單尚未顯示，可以重新啟動 Codex。
+1. 檢查目的地及 Codex 的既有技能來源。若同名技能或目的地已存在，回報路徑及可核對的版本後停止。
+2. 在暫存資料夾從上述 commit 下載 skill 目錄。只擷取上述清單連結裡的 SHA-256 表，逐一核對 18 個檔案的原始位元組及 SKILL.md 的 name。缺檔或雜湊不符就停止。
+3. 確認目的地仍不存在，再安裝所有通過驗證的檔案，包含 LICENSE 及原始設定。核對安裝後的雜湊及 Codex 技能清單。若有 Python，可用 python -X utf8 -B "<安裝位置>\scripts\smoke_test.py" 做離線檢查。
+4. 回報安裝位置、來源 commit、雜湊與技能辨識結果。執行過離線檢查時，一併回報結果。在 Codex 輸入 $research-poster-studio 即可呼叫。
 
 ENGLISH — SAME TASK, EXECUTE ONCE
 
-Install Research Poster Studio 2.0 in local Windows Codex using the repository, ref, directory, and destination above. Follow the Traditional Chinese section if the wording differs. Reply in the user's language.
+Install Research Poster Studio 2.0 in local Windows Codex using the pinned revision above.
 
-1. Check the intended Windows user directory and existing Codex skill sources. If a skill with this name or the destination already exists, report its path and verifiable version and stop.
-
-2. Resolve main to one commit and stage the specified skill directory from that commit in a temporary directory. Use the file list below and verify each file's original bytes against its SHA-256. Stop if a file is missing or its hash differs. Confirm that the SKILL.md name is research-poster-studio. Keep agents/openai.yaml, assets, references, scripts, and the full LICENSE.
-
-3. Recheck that the destination is absent, then install the verified files in the user skill directory above. Verify the installed hashes and preserve allow_implicit_invocation: true in agents/openai.yaml. Use an available Codex skill listing or loader diagnostic to verify the name and path. If Python is available, the offline checks can be run with python -X utf8 -B "<destination>\scripts\smoke_test.py".
-
-4. Report the destination, source commit, MIT license, file verification, and Codex discovery results. If the offline checks were run, report passes and skips. Use $research-poster-studio to invoke the skill. Restart Codex if the skill has yet to appear in the picker after installation.
-
-SHA-256 (paths relative to the skill directory)
-76fada273e30bf32589b4c7a5f95b012e758b111b27ee797011d19b422f029dd  agents/openai.yaml
-49315dda7125ec5fc77ef5f2b96126d8b2121c6e72944b4702972e90f321d3ee  assets/icon.svg
-9b014919711809021db28a62f08e6c6e9814177ce47c3aa7db0001607e9b3998  LICENSE
-8c7395bd9717de0785e6722cdb29c216a0a88c25cb885d5916ab254bccd46020  references/canva.md
-26bff062fdd7e89b2e632edb394068a70a25d43a56dbd22bd514380ed719ab34  references/data-routing.md
-2f1db215c0dd45b9cb3478b34ef0ad6d8c31d4755fe458623afbdcca007c8bf5  references/evidence.md
-5d48bd612b6290d2ea0ea692bab6744e9ad4f1b37a05ee2e6d0fdb44b29ab13e  references/large-corpus.md
-ea7643b2ad9fdc9bb8ddccbfd4b0152311b2420c77ac6dd3b68b6a3437384bf4  references/layout-and-quality.md
-1a7f9610b65892ed1423f51cfa87f5cee4404851d50807d967892543ef5ac4bf  references/manifest.md
-a2909e92874867f4516259526515c40ce1852f8a44c9f9d378362e24e86e9457  references/research-basis.md
-36000134f6563ac0dc9766193eaab5fcb06a4c44819ae54efdcfe5f8cfa317d6  references/review-and-completion.md
-9253f1b4564aba1c86e8afe1b4052d445529ae615e3e1ea5c4f6c1646dd1d3fe  references/tools-and-portability.md
-bd8cdf872e74d04975ecb6ec34888605bf2038d96bc0bee664c1d56b331eabeb  references/validation.md
-989ebdf289fdd45b8fceb10e4940b61ece706579f44856437147e5a9cde54575  scripts/corpus.py
-5e0f939b60b4acc9579f6240d2de2431be0af672a26e3253d4a94c93b410017a  scripts/poster_preflight.py
-e7ab8c751623344de400e01d0d5dc5f3554f3eaab547878e08c92c0fac3edff4  scripts/smoke_test.py
-ef8ee9a9c16cc343c4b1930249d439e8ab4a94f54900d2e6702e7beaaa620591  scripts/table_profile.py
-b786c9034f9f0bc96dca99736c72766dd446c038472644b8e20e47c7bbadfea8  SKILL.md
+1. Check the destination and existing Codex skill sources. If the skill name or destination already exists, report its path and verifiable version and stop.
+2. Stage the skill directory from the exact commit above in a temporary folder. Extract only the SHA-256 table from the manifest link. Verify the raw bytes of all 18 files and the name in SKILL.md. Stop if a file is missing or a hash differs.
+3. Confirm the destination is still absent and install the verified files with the license and original configuration. Verify the installed hashes and Codex discovery. If Python is available, use python -X utf8 -B "<destination>\scripts\smoke_test.py" for offline checks.
+4. Report the destination, source commit, hash verification, Codex discovery, and any offline checks run. Enter $research-poster-studio in Codex to invoke the skill.
