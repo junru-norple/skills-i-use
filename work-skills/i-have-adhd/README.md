@@ -34,11 +34,13 @@ SHA-256：`e9e19beeaf231d3140dee34a2ec2449908345275c568a9e148cc9ebbefc7c851`
 
 ### 我的安裝方式
 
-1. 下載 [`i-have-adhd.zip`](./i-have-adhd.zip)，不需要解壓縮。
-2. 開啟 ChatGPT 網頁版。
-3. 從左側選單進入「外掛程式」，再選擇「技能」。
-4. 點擊 `+`，選擇「從電腦上傳」。
-5. 選擇下載的 `i-have-adhd.zip`，等待安裝完成。
+1. 開啟 [INSTALL_PROMPT.txt](./INSTALL_PROMPT.txt)，複製整份內容。
+2. 貼到**你自己帳號的 ChatGPT Work 對話**並送出，要求它依照 prompt 安裝。
+3. 安裝回覆應提供你自己帳號的技能連結及保存狀態；回到技能選單確認「I Have ADHD」，必要時刷新技能頁。
+
+這個方式不要求先下載 ZIP 到自己的電腦。Work 必須具備個人技能安裝與 GitHub／網路讀取能力；遇到同名技能時會停止，不會直接更新或覆寫。只有下載檔案或回覆「已安裝」不代表正式保存。
+
+如果目前 Work 缺少必要能力，也可下載 [`i-have-adhd.zip`](./i-have-adhd.zip)，透過帳號提供的技能匯入入口安裝。不同帳號的入口及能力可能不同；跨帳號首次安裝尚未完成實測，不把封裝檢查寫成安裝保證。
 
 ### 我的使用方式
 
@@ -56,6 +58,7 @@ SHA-256：`e9e19beeaf231d3140dee34a2ec2449908345275c568a9e148cc9ebbefc7c851`
 | 檔案                | 作用                                |
 | ----------------- | --------------------------------- |
 | `README.md`       | 說明我的用途、安裝方式、使用方式、檔案結構、來源、授權及主要修改。 |
+| [`INSTALL_PROMPT.txt`](./INSTALL_PROMPT.txt) | 中文與英文是同一次安裝任務；複製全文到自己的 GPT Work，要求下載並正式安裝。 |
 | `i-have-adhd.zip` | 可直接上傳至 ChatGPT Work 的 Skill 安裝包。  |
 
 ### ZIP 中的檔案
@@ -130,11 +133,13 @@ It instructs ChatGPT to:
 
 ### My Installation Method
 
-1. Download [`i-have-adhd.zip`](./i-have-adhd.zip) without extracting it.
-2. Open the ChatGPT website.
-3. Open “Plugins” from the sidebar, then select “Skills.”
-4. Click `+` and select “Upload from computer.”
-5. Select the downloaded `i-have-adhd.zip` and wait for installation to finish.
+1. Open [INSTALL_PROMPT.txt](./INSTALL_PROMPT.txt) and copy its full contents.
+2. Paste it into a **ChatGPT Work conversation in your own account** and submit it as an installation request.
+3. Check the returned personal skill link and persistence status, then confirm I Have ADHD in your Skills selector; refresh the Skills page if necessary.
+
+You do not need to download the ZIP to your own computer first. Work needs personal-skill installation and GitHub/network access. The prompt stops on an existing same-named skill instead of updating or overwriting it. A downloaded file or an unsupported success statement is not a persistent installation.
+
+If the required Work capabilities are unavailable, you can download [`i-have-adhd.zip`](./i-have-adhd.zip) and use your account's skill import entry. Availability and UI vary by account. A separate-account first installation has not been demonstrated; packaging checks are not an installation guarantee.
 
 ### My Usage
 
@@ -152,6 +157,7 @@ Attribution, the exact upstream license and file hashes are also readable as [RE
 | File              | Purpose                                                                                              |
 | ----------------- | ---------------------------------------------------------------------------------------------------- |
 | `README.md`       | Documents my purpose, installation method, usage, file structure, source, license, and main changes. |
+| [`INSTALL_PROMPT.txt`](./INSTALL_PROMPT.txt) | One bilingual installation task to paste into your own ChatGPT Work for download and persistent installation. |
 | `i-have-adhd.zip` | The Skill installation package that can be uploaded directly to ChatGPT Work.                        |
 
 ### Files Inside the ZIP

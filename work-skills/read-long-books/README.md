@@ -38,12 +38,13 @@ SHA-256 (`read-long-books.zip`)：
 
 ### 我的安裝方式
 
-1. 下載 [`read-long-books.zip`](./read-long-books.zip)，不需要先解壓縮。
-2. 開啟 ChatGPT 網頁版，從左側「外掛程式」進入「技能」。
-3. 點擊 `+`，選擇「從電腦上傳」，再選擇下載的 ZIP。
-4. 安裝完成後，在 Work 的技能選單確認顯示名稱並開始使用。
+1. 開啟 [INSTALL_PROMPT.txt](./INSTALL_PROMPT.txt)，複製整份內容。
+2. 貼到**你自己帳號的 ChatGPT Work 對話**並送出，要求它依照 prompt 安裝。
+3. 安裝回覆應提供你自己帳號的技能連結及保存狀態；回到技能選單確認「閱讀、翻譯與深度理解」，必要時刷新技能頁。
 
-安裝入口沿用本倉庫現有說明；不同帳號與介面版本的名稱可能不同。本次完成 ZIP 與來源檢查，沒有冒稱已替其他帳號完成安裝。
+這個方式不要求先下載 ZIP 到自己的電腦。Work 必須具備個人技能安裝與 GitHub／網路讀取能力；遇到同名技能時會停止，不會直接更新或覆寫。只有下載檔案或回覆「已安裝」不代表正式保存。
+
+如果目前 Work 缺少必要能力，也可下載 [`read-long-books.zip`](./read-long-books.zip)，透過帳號提供的技能匯入入口安裝。不同帳號的入口及能力可能不同；跨帳號首次安裝尚未完成實測，不把封裝檢查寫成安裝保證。
 
 ### 我的使用方式
 
@@ -69,6 +70,7 @@ SHA-256 (`read-long-books.zip`)：
 | 檔案 | 作用 |
 |---|---|
 | `README.md` | 中英文用途、安裝、使用、版本、限制、檔案及來源說明。 |
+| [`INSTALL_PROMPT.txt`](./INSTALL_PROMPT.txt) | 中文與英文是同一次安裝任務；複製全文到自己的 GPT Work，要求下載並正式安裝。 |
 | `read-long-books.zip` | 本次可上傳的 Work 技能包。 |
 | `LICENSE` | 與包內相同的 MIT License。 |
 | `REFERENCES.md` | 可直接在 GitHub 閱讀的來源、版本與授權界線。 |
@@ -132,12 +134,13 @@ It aims to make material understandable and traceable while distinguishing sourc
 
 ### My Installation Method
 
-1. Download [`read-long-books.zip`](./read-long-books.zip) without extracting it.
-2. Open ChatGPT on the web and go from “Plugins” to “Skills.”
-3. Click `+`, choose “Upload from computer” and select the ZIP.
-4. Confirm the display name in Work’s skill selector and invoke it.
+1. Open [INSTALL_PROMPT.txt](./INSTALL_PROMPT.txt) and copy its full contents.
+2. Paste it into a **ChatGPT Work conversation in your own account** and submit it as an installation request.
+3. Check the returned personal skill link and persistence status, then confirm 閱讀、翻譯與深度理解 in your Skills selector; refresh the Skills page if necessary.
 
-This follows the repository’s existing installation entry point; labels may vary by account or interface version. The package was checked, but installation in another account is not claimed.
+You do not need to download the ZIP to your own computer first. Work needs personal-skill installation and GitHub/network access. The prompt stops on an existing same-named skill instead of updating or overwriting it. A downloaded file or an unsupported success statement is not a persistent installation.
+
+If the required Work capabilities are unavailable, you can download [`read-long-books.zip`](./read-long-books.zip) and use your account's skill import entry. Availability and UI vary by account. A separate-account first installation has not been demonstrated; packaging checks are not an installation guarantee.
 
 ### My Usage
 
@@ -163,6 +166,7 @@ These checks do not establish translation quality, OCR support or complete book 
 | File | Purpose |
 |---|---|
 | `README.md` | Bilingual purpose, installation, usage, version, limitations, files and provenance. |
+| [`INSTALL_PROMPT.txt`](./INSTALL_PROMPT.txt) | One bilingual installation task to paste into your own ChatGPT Work for download and persistent installation. |
 | `read-long-books.zip` | The uploadable Work skill package. |
 | `LICENSE` | The same MIT License included in the package. |
 | `REFERENCES.md` | Sources, checked revisions and licensing boundaries readable on GitHub. |
