@@ -6,7 +6,7 @@
 
 [下載 i-have-adhd.zip](./i-have-adhd.zip)
 
-SHA-256：`0c0eed1085eb8db3f1eaf6a56f9ba543d2298ea40f416863ad805c8d1d20db53`
+SHA-256：`e9e19beeaf231d3140dee34a2ec2449908345275c568a9e148cc9ebbefc7c851`
 
 ---
 
@@ -47,7 +47,7 @@ SHA-256：`0c0eed1085eb8db3f1eaf6a56f9ba543d2298ea40f416863ad805c8d1d20db53`
 3. Skill 會要求後續回覆在同一個對話中持續採用 ADHD 友善格式。
 4. 如需停止，可輸入 `stop adhd mode` 或 `normal mode`。
 
-目前 Work 設定同時含 `disable-model-invocation: true` 與 `allow_implicit_invocation: true`，本次公開包如實保留；不能僅據此保證宿主會自動啟動或禁止自動啟動。使用時請透過選單或 `@I Have ADHD` 明確選取。
+公開包保留 UI 的 `allow_implicit_invocation: true`；為相容新安裝的格式驗證，省略 `SKILL.md` 中不受支援的 `disable-model-invocation` 欄位。回覆正文沒有改變，需要明確指定時可使用技能選單。
 
 ### Repository 中的檔案
 
@@ -68,7 +68,7 @@ SHA-256：`0c0eed1085eb8db3f1eaf6a56f9ba543d2298ea40f416863ad805c8d1d20db53`
 | `i-have-adhd/agents/openai.yaml` | ChatGPT Work 使用的顯示名稱、簡短說明、預設提示及呼叫政策。   |
 | `i-have-adhd/LICENSE`            | 原專案的完整 MIT 授權條款及原作者著作權聲明。              |
 
-此公開包保留目前 Work 的 `allow_implicit_invocation: true`，也保留 `SKILL.md` 的 `disable-model-invocation: true`；設定差異與實際啟動行為的驗證限制見 [REFERENCES.md](./REFERENCES.md)。
+此公開包保留 `allow_implicit_invocation: true`，僅移除格式驗證器不接受的 `disable-model-invocation` 檔頭欄位；差異見 [REFERENCES.md](./REFERENCES.md)。
 
 ### 來源與授權
 
@@ -85,8 +85,8 @@ MIT License 允許使用、複製、修改、發布及重新散布。本安裝�
 
 ### 主要修改
 
-1. 2026-12-02 以目前 Work 的完整 `SKILL.md` 同步公開包，正文與固定上游 0.2.0 相同。
-2. 保留當前檔頭、Hermes metadata 與 UI 呼叫政策；如實揭露兩個呼叫旗標的差異。
+1. 2026-12-02 同步目前 Work 的回覆正文，與固定上游 0.2.0 的正文相同。
+2. 保留描述、Hermes metadata 與 UI 呼叫政策；公開包省略不受支援的 `disable-model-invocation` 檔頭欄位。
 3. 不帶出圖示及其欄位、宿主產品清單與 Work 不使用的 Gemini 設定。
 4. 保留 Ayoub Ghriss 的完整 MIT 聲明，新增固定來源連結與逐檔雜湊。
 5. 這是公開包同步；未修改已安裝技能，未升級到新上游版，也未重新上傳驗證匯入。
@@ -143,7 +143,7 @@ It instructs ChatGPT to:
 3. The Skill instructs ChatGPT to continue using the ADHD-friendly format for the remainder of the same conversation.
 4. To stop it, I enter `stop adhd mode` or `normal mode`.
 
-The current Work snapshot contains both disable-model-invocation: true and allow_implicit_invocation: true. Both are retained without assuming host precedence or promising automatic behavior. Explicitly select the skill for predictable usage.
+The public package retains allow_implicit_invocation: true in UI metadata and omits the unsupported disable-model-invocation frontmatter key for Work installation compatibility. Response-rule text is unchanged. Explicit selection remains available.
 
 ### Repository Files
 
@@ -164,7 +164,7 @@ The archive also includes REFERENCES.md for attribution and packaging difference
 | `i-have-adhd/agents/openai.yaml` | Defines the ChatGPT Work display name, short description, default prompt, and invocation policy.           |
 | `i-have-adhd/LICENSE`            | Contains the complete upstream MIT License and original copyright notice.                                  |
 
-The UI policy retains allow_implicit_invocation: true while SKILL.md retains disable-model-invocation: true. See REFERENCES.md for this unresolved host-behavior boundary.
+The UI policy retains allow_implicit_invocation: true. The public SKILL.md omits only the unsupported disable-model-invocation frontmatter key; see REFERENCES.md for the packaging difference.
 
 ### Source and License
 
@@ -181,8 +181,8 @@ This is a modified package prepared for my ChatGPT Work usage. It is not an offi
 
 ### Main Changes
 
-1. Synchronizes the complete current Work SKILL.md on 2026-12-02; its body matches pinned upstream 0.2.0.
-2. Preserves current frontmatter, Hermes metadata and invocation policy, and discloses the two differing flags.
+1. Synchronizes the current Work response-rule body on 2026-12-02; the body matches pinned upstream 0.2.0.
+2. Preserves the description, Hermes metadata and UI invocation policy; omits the unsupported disable-model-invocation frontmatter key.
 3. Omits unverified icons, their metadata, host product lists and the Work-unrelated Gemini configuration.
 4. Retains Ayoub Ghriss’s complete MIT notice and adds pinned attribution and file hashes.
 5. Updates the public package without changing the installed skill, upgrading upstream, or claiming a fresh import test.

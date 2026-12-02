@@ -14,10 +14,10 @@
 
 ## 本次公開封裝 / Publication changes
 
-1. `SKILL.md` 完整保留目前 Work 的內容，包括 `/i-have-adhd` 描述、`disable-model-invocation: true` 與 Hermes metadata。不是升級到最新上游版本。
+1. `SKILL.md` 保留目前 Work 的回覆正文、`/i-have-adhd` 描述與 Hermes metadata；公開包省略目前 Work 格式驗證器不接受的 `disable-model-invocation` 檔頭欄位。不是升級到最新上游版本。
 2. `agents/openai.yaml` 保留目前 Work 的顯示文字、預設提示與 `allow_implicit_invocation: true`；省略無可核對再散布授權的圖示、圖示欄位與宿主產品清單。
 3. 不附與 Work 無關的 `agents/gemini.toml`；保留原作者 MIT 條款，補上來源與逐檔雜湊。
 
-目前 Work 的兩個呼叫設定表達不同方向：`disable-model-invocation: true` 與 `allow_implicit_invocation: true`。本次如實保留並揭露，不推定宿主優先順序，也不宣稱一定自動啟動或一定不自動啟動。使用時建議透過 Skill 選單明確選取。本次未修改已安裝技能，也沒有重新上傳新版 ZIP 驗證宿主匯入。
+2026-12-02 相容性修正：新安裝使用的格式驗證器不接受 `disable-model-invocation`。公開包僅移除這個檔頭欄位，正文、原作者 MIT 授權與 UI 的 `allow_implicit_invocation: true` 保持不變。使用者可透過技能選單明確選取；本次沒有更動維護者已安裝的技能，也沒有宣稱完成另一個帳號的首次安裝。
 
-The full current Work SKILL.md is preserved. The upstream 0.2.0 body is identical; this is not an update to the latest upstream release. The published UI metadata retains the installed invocation policy and default prompt, while omitting unverified icons and host product declarations. The Work-unrelated Gemini configuration is excluded. The two invocation flags point in different directions, so this snapshot does not promise which one a host will honor. Explicit selection is the documented usage. No installed skill is changed and no fresh ZIP import is claimed.
+The public package preserves the current Work response rules, the /i-have-adhd description and Hermes metadata. It removes only the unsupported disable-model-invocation frontmatter key so the package conforms to the current Work format validator. The upstream 0.2.0 body, exact MIT notice and UI allow_implicit_invocation: true policy remain unchanged. This is not an upstream upgrade or a change to the maintainer's installed skill. A separate-account first installation has not been demonstrated.
