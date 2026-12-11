@@ -1,14 +1,15 @@
 {
   "schema_version": 1,
   "skill_name": "grill-me",
-  "snapshot_date": "2026-12-02",
-  "purpose": "Publication snapshot of the currently callable personal Work skill.",
-  "core_and_script_changes": "SKILL.md, references/ and scripts/ are byte-for-byte identical to the current Work source.",
+  "snapshot_date": "2026-12-11",
+  "purpose": "Publication package of the Grill Me Work skill; the maintainer's Work installation is to be replaced with this version.",
+  "core_and_script_changes": "SKILL.md differs from the 2026-12-02 Work snapshot (source_file_sha256) only by the relentless-tone description wording, the opening interview sentence and the closing follow-up rule added on 2026-12-11.",
   "packaging_changes": [
     "Aligned the full SKILL.md with the current Work source, including invocation-related frontmatter.",
     "Preserved current Work invocation policy; omitted unverified icons, icon fields and policy.products.",
     "Omitted the Work-unrelated Gemini configuration where present.",
-    "Preserved exact upstream MIT notice and added attribution and per-file hashes."
+    "Preserved exact upstream MIT notice and added attribution and per-file hashes.",
+    "2026-12-11: restored the upstream relentless interviewing intensity and added a rule rejecting vague answers; kept this version's question content requirements without the upstream fixed emoji template."
   ],
   "source_file_sha256": {
     "SKILL.md": "db98536800041d1eb298d918a4eb50a264ae3d28ae6416da72182443af5f2e48",
@@ -17,8 +18,8 @@
   },
   "files_sha256": {
     "LICENSE": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
-    "REFERENCES.md": "d7fa4244aa3dfb89b7bb63a49828ffc4d967252826a95edd0754e57eaa71cc4c",
-    "SKILL.md": "db98536800041d1eb298d918a4eb50a264ae3d28ae6416da72182443af5f2e48",
+    "REFERENCES.md": "6332bb1396a17fde21f79a07171d6b5058f011aa583552b4164d04286166a512",
+    "SKILL.md": "b4247a2bfb5e1779839d6b620b306bd8b2b42c49e5c0ddf094234db1cb932127",
     "agents/openai.yaml": "dc7dc9df99fb4fe11cfe5c2c6bf7497da90ab326a606a506fa0fa0bd8844ee13"
   },
   "manifest_scope": "All archive files except PACKAGE-MANIFEST.json itself. Source hashes identify the installed snapshot, not redistribution permission.",

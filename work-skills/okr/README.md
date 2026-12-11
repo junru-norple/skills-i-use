@@ -11,7 +11,7 @@
 SHA-256 (`okr.zip`)：
 
 ```text
-500a60a73e647762c8382254e8fcbcd1b815c5590099011dd42d71671cdea8d2
+c30e5b706e8ecee96f508e2b074f2df6e283af85765a2b8d5e9ae635001184aa
 ```
 
 ---
@@ -85,6 +85,8 @@ SHA-256 (`okr.zip`)：
 
 2026-12-02：核心規則、參考文件及計畫模板與目前 Work 相同。公開包移除未核實授權的圖示與 UI 圖示欄位；保留 GitHub 較完整的驗證紀錄，另存歷史快照並更新目前封裝雜湊。本次未重跑 C07。
 
+2026-12-11：只將 `LICENSE` 著作權人改為 junru-norple，並更正 `REFERENCES.md` 中 Forge OKR Skill 的授權描述；核心規則、參考文件、模板及驗證資料不變，已安裝者不需要重新安裝。
+
 核心版本為 `1.0.0`。以下為保留的歷史驗證紀錄：2026-09-20，我在 ChatGPT Work 安裝 v2 候選包後，提供 C07 複測的完整回覆及兩張原介面表格截圖供核對；結果為 **5／5 項通過**：
 
 1. 首次回覆包含啟用通知。
@@ -144,7 +146,7 @@ ZIP 中不另外放置重複的安裝 README。公開安裝方式及個人使用
 | [OKRClaw](https://github.com/agenmod/okr-skill)                            | [`d826167d8d6d`](https://github.com/agenmod/okr-skill/tree/d826167d8d6d5ec537b3b3fe2a9f561aef6e9c37)                    | MIT License                         |
 | [OKR Skill Coach](https://github.com/BridgeLogicsProjects/okr-skill-coach) | [`9ab2320e2ec1`](https://github.com/BridgeLogicsProjects/okr-skill-coach/tree/9ab2320e2ec1efca68978ecce4bad580ca6e92c2) | MIT License                         |
 | [OrchestKit / okr-design](https://github.com/yonatangross/orchestkit)      | [`5ccf3bbed4b2`](https://github.com/yonatangross/orchestkit/tree/5ccf3bbed4b2bdc93eb0caa2dc4dc58d4c26de54)              | MIT License                         |
-| [Forge OKR Skill](https://github.com/peterfei/forge-skill-okr-skill)       | [`96df238aa1ce`](https://github.com/peterfei/forge-skill-okr-skill/tree/96df238aa1cea02cfae939c59374749a28c0b911)       | 固定版本未找到授權檔，僅作研究比較，未複製或散布其內容。        |
+| [Forge OKR Skill](https://github.com/peterfei/forge-skill-okr-skill)       | [`96df238aa1ce`](https://github.com/peterfei/forge-skill-okr-skill/tree/96df238aa1cea02cfae939c59374749a28c0b911)       | README 與 package.json 宣告 MIT，但固定版本沒有 LICENSE 檔；僅作研究比較，未複製或散布其內容。 |
 | [OKR Creator](https://github.com/chainreactors/okr-creator)                | [`6db9fb53a93c`](https://github.com/chainreactors/okr-creator/tree/6db9fb53a93cdcc877ae8d99de0a5a391d1ca073)            | MIT License                         |
 | [Superpowers](https://github.com/obra/superpowers)                         | [`b36e0829c6d0`](https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797)                     | MIT License                         |
 | [Anthropic skill-creator](https://github.com/anthropics/skills)            | [`41bbe19d1a1a`](https://github.com/anthropics/skills/tree/41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f)                    | 所參考的 Skill 目錄採用 Apache License 2.0。 |
@@ -155,7 +157,7 @@ ZIP 中不另外放置重複的安裝 README。公開安裝方式及個人使用
 * [Google’s OKR Playbook](https://www.whatmatters.com/resources/google-okr-playbook)，用於核對可衡量成果、證據及承諾型與挑戰型目標的概念。
 * [ChatGPT：Build skills](https://learn.chatgpt.com/docs/build-skills) 與 [Skills and plugins](https://learn.chatgpt.com/docs/skills-and-plugins)，用於核對 Skill 結構及 ChatGPT Work 的使用方式。
 
-這些第三方來源保留各自的著作權與授權。本安裝包的 MIT License 只適用於本 Skill 自行重新撰寫的內容，不會替第三方材料重新授權。
+這些第三方來源保留各自的著作權與授權。本安裝包的 MIT License 只適用於本 Skill 自行重新撰寫的內容，不會替第三方材料重新授權。本 Skill 是研究上述專案後獨立撰寫，`LICENSE` 的著作權人為 junru-norple；參考來源列於此處署名，不列為著作權人。
 
 完整的版本、文件連結、採用理由及未沿用內容，記錄於安裝包內的 `okr/REFERENCES.md`。
 
@@ -262,6 +264,8 @@ Persistence within the conversation is an instruction-following convention, not 
 
 2026-12-02: core rules, reference files and plan template match current Work. The public package removes the unverified icon and its metadata, preserves the richer public evaluation record, archives the historical runtime snapshot and updates current packaging hashes. C07 was not rerun.
 
+2026-12-11: only the `LICENSE` copyright holder (now junru-norple) and the Forge OKR Skill license note in `REFERENCES.md` changed. Core rules, reference files, template and validation data are unchanged; existing installations do not need to be reinstalled.
+
 The core version is `1.0.0`. The following historical validation record is preserved: on 2026-09-20, after installing the v2 candidate in ChatGPT Work, I supplied the complete C07 response and two screenshots of the original interface tables for review. **All five criteria passed**:
 
 1. The first response included the activation notice.
@@ -321,7 +325,7 @@ The main reference sources are listed below. Pinned versions and license labels 
 | [OKRClaw](https://github.com/agenmod/okr-skill)                            | [`d826167d8d6d`](https://github.com/agenmod/okr-skill/tree/d826167d8d6d5ec537b3b3fe2a9f561aef6e9c37)                    | MIT License                                                                                                                                     |
 | [OKR Skill Coach](https://github.com/BridgeLogicsProjects/okr-skill-coach) | [`9ab2320e2ec1`](https://github.com/BridgeLogicsProjects/okr-skill-coach/tree/9ab2320e2ec1efca68978ecce4bad580ca6e92c2) | MIT License                                                                                                                                     |
 | [OrchestKit / okr-design](https://github.com/yonatangross/orchestkit)      | [`5ccf3bbed4b2`](https://github.com/yonatangross/orchestkit/tree/5ccf3bbed4b2bdc93eb0caa2dc4dc58d4c26de54)              | MIT License                                                                                                                                     |
-| [Forge OKR Skill](https://github.com/peterfei/forge-skill-okr-skill)       | [`96df238aa1ce`](https://github.com/peterfei/forge-skill-okr-skill/tree/96df238aa1cea02cfae939c59374749a28c0b911)       | No license file was found at the pinned version. It was used only for research and comparison; none of its content was copied or redistributed. |
+| [Forge OKR Skill](https://github.com/peterfei/forge-skill-okr-skill)       | [`96df238aa1ce`](https://github.com/peterfei/forge-skill-okr-skill/tree/96df238aa1cea02cfae939c59374749a28c0b911)       | Its README and package.json declare MIT, but the pinned version has no LICENSE file. It was used only for research and comparison; none of its content was copied or redistributed. |
 | [OKR Creator](https://github.com/chainreactors/okr-creator)                | [`6db9fb53a93c`](https://github.com/chainreactors/okr-creator/tree/6db9fb53a93cdcc877ae8d99de0a5a391d1ca073)            | MIT License                                                                                                                                     |
 | [Superpowers](https://github.com/obra/superpowers)                         | [`b36e0829c6d0`](https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797)                     | MIT License                                                                                                                                     |
 | [Anthropic skill-creator](https://github.com/anthropics/skills)            | [`41bbe19d1a1a`](https://github.com/anthropics/skills/tree/41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f)                    | The referenced Skill directory uses the Apache License 2.0.                                                                                     |
@@ -332,7 +336,7 @@ Additional references:
 * [Google’s OKR Playbook](https://www.whatmatters.com/resources/google-okr-playbook), used to review the concepts of measurable outcomes, evidence, and committed versus aspirational goals.
 * [ChatGPT: Build skills](https://learn.chatgpt.com/docs/build-skills) and [Skills and plugins](https://learn.chatgpt.com/docs/skills-and-plugins), used to review Skill structure and usage in ChatGPT Work.
 
-These third-party sources retain their respective copyrights and licenses. The MIT License included with this installation package applies only to the independently rewritten content of this Skill and does not relicense third-party materials.
+These third-party sources retain their respective copyrights and licenses. The MIT License included with this installation package applies only to the independently rewritten content of this Skill and does not relicense third-party materials. The Skill was written independently after studying these projects, so the `LICENSE` copyright holder is junru-norple; the references are credited here rather than listed as copyright holders.
 
 Complete version information, document links, reasons for adopting specific concepts, and elements that were not adopted are recorded in `okr/REFERENCES.md` inside the installation package.
 

@@ -9,7 +9,7 @@
 | [OKRClaw](https://github.com/agenmod/okr-skill) | [d826167d8d6d](https://github.com/agenmod/okr-skill/tree/d826167d8d6d5ec537b3b3fe2a9f561aef6e9c37) | 6 | MIT |
 | [OKR Skill Coach](https://github.com/BridgeLogicsProjects/okr-skill-coach) | [9ab2320e2ec1](https://github.com/BridgeLogicsProjects/okr-skill-coach/tree/9ab2320e2ec1efca68978ecce4bad580ca6e92c2) | 0 | MIT |
 | [OrchestKit / okr-design](https://github.com/yonatangross/orchestkit) | [5ccf3bbed4b2](https://github.com/yonatangross/orchestkit/tree/5ccf3bbed4b2bdc93eb0caa2dc4dc58d4c26de54) | 229 | MIT |
-| [Forge OKR Skill](https://github.com/peterfei/forge-skill-okr-skill) | [96df238aa1ce](https://github.com/peterfei/forge-skill-okr-skill/tree/96df238aa1cea02cfae939c59374749a28c0b911) | 0 | 固定版本未找到授權檔；僅研究 |
+| [Forge OKR Skill](https://github.com/peterfei/forge-skill-okr-skill) | [96df238aa1ce](https://github.com/peterfei/forge-skill-okr-skill/tree/96df238aa1cea02cfae939c59374749a28c0b911) | 0 | README 與 package.json 宣告 MIT，但固定版本沒有 LICENSE 檔；僅研究、未複製 |
 | [OKR Creator](https://github.com/chainreactors/okr-creator) | [6db9fb53a93c](https://github.com/chainreactors/okr-creator/tree/6db9fb53a93cdcc877ae8d99de0a5a391d1ca073) | 10 | MIT |
 | [Superpowers](https://github.com/obra/superpowers) | [b36e0829c6d0](https://github.com/obra/superpowers/tree/b36e0829c6d0140e93cfef2ca599b1b07d4a7797) | 281,999 | MIT |
 | [Anthropic skill-creator](https://github.com/anthropics/skills) | [41bbe19d1a1a](https://github.com/anthropics/skills/tree/41bbe19d1a1a7eaab5e7bb9050a417e5c6cffc8f) | 174,448 | Apache-2.0（所讀 skill 目錄） |
@@ -44,7 +44,7 @@
 ## Forge OKR Skill
 
 - 採用的方法：審視結果、日常工作與策略的界線，作為設計比較。
-- 沒有沿用：固定挑戰型比例或一概否定二元能力結果；未找到授權檔，不複製或散布其內容。
+- 沒有沿用：固定挑戰型比例或一概否定二元能力結果；固定版本只有 README 與 package.json 宣告 MIT、沒有 LICENSE 檔，不複製或散布其內容。
 - 查閱的固定版本文件：
   - [SKILL.md](https://github.com/peterfei/forge-skill-okr-skill/blob/96df238aa1cea02cfae939c59374749a28c0b911/SKILL.md)
 
@@ -103,3 +103,9 @@
 本次移除未能核實再散布授權的既有平台圖示及 UI 圖示欄位。保留較完整的 GitHub 驗證紀錄，不以已安裝副本的較舊紀錄覆蓋。舊執行檔快照另外保存，新增的封裝註記不代表重新執行 C07。核心與模板不變，MIT 條款不替參考專案或外部素材重新授權。
 
 Requirements and maintenance: junru-norple, with ChatGPT-assisted writing. Independently written implementation; third-party sources remain credited above. This publication removes an unverified platform icon and its metadata, preserves the richer public validation record, and archives the historical runtime hash snapshot. No behavioral rerun is claimed.
+
+## 2026-12-11 公開包補註 / Publication note
+
+`LICENSE` 的著作權人由「OKR Skill contributors」改為 junru-norple：本包內容由維護者研究上述來源後獨立撰寫，沒有納入第三方文字或程式，參考來源於本文件署名、不列為著作權人。Forge OKR Skill 的授權描述更正為：README 與 package.json 宣告 MIT，但固定版本沒有 LICENSE 檔。核心指令、模板與驗證資料不變。
+
+The `LICENSE` copyright holder changes from "OKR Skill contributors" to junru-norple. The package was written independently after studying the sources above and contains no third-party text or code; those sources are credited here, not listed as copyright holders. The Forge OKR Skill license note is corrected: its README and package.json declare MIT, but the pinned revision has no LICENSE file. Core instructions, template and validation data are unchanged.

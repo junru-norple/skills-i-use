@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "skill_name": "okr",
-  "snapshot_date": "2026-12-02",
+  "snapshot_date": "2026-12-11",
   "purpose": "Publication snapshot of the currently callable personal Work skill.",
   "core_and_script_changes": "SKILL.md, references/ and scripts/ are byte-for-byte identical to the current Work source.",
   "packaging_changes": [
@@ -9,7 +9,8 @@
     "Preserved the richer GitHub historical validation record; added a dated packaging note.",
     "Removed assets/icon.svg and its UI fields because redistribution terms were not verified.",
     "Archived the previous runtime hash snapshot and updated current metadata hashes.",
-    "Added a publication manifest; no new behavioral test is claimed."
+    "Added a publication manifest; no new behavioral test is claimed.",
+    "2026-12-11: changed the LICENSE copyright holder from 'OKR Skill contributors' to junru-norple and corrected the Forge OKR Skill license note in REFERENCES.md; core files unchanged."
   ],
   "source_file_sha256": {
     "LICENSE": "10b671d5752f8f18e19eba75c94498729db87c5f99d4180a98c5de5ff19a3a1b",
@@ -26,8 +27,8 @@
     "references/measurement.md": "18d43a80ba89456192096dd52aa1093697c851993aa24943c74904f8fbcc3992"
   },
   "files_sha256": {
-    "LICENSE": "10b671d5752f8f18e19eba75c94498729db87c5f99d4180a98c5de5ff19a3a1b",
-    "REFERENCES.md": "55a8feaba3b4b4ddbf8b6c1b87cf9e75b4439207e248cf7b20efba7724127166",
+    "LICENSE": "2530859a38957f5876757389e49a1c628b67f8863ea62946cda98748b9e6fa55",
+    "REFERENCES.md": "9080beb94585527b4c11b75d49c13ea115177832983ba2e27a0ac0900feef33a",
     "SKILL.md": "0dc4fa62e627566a69aebfc0a144b476ecbbaff44b0e46b1c31a0b9ea70402ac",
     "agents/openai.yaml": "64988590ee8d13f0e11a974fa1e7ab574255b15c4d8b8e86a8eb9cabc5fd6c3d",
     "assets/plan-template.md": "abc7dec4069f070ea2e6b2f256720897b86e28a9a30190c90cc2da2e93069375",

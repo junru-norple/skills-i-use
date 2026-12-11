@@ -16,7 +16,7 @@
 
 第三方 Skill 必須先確認來源與授權允許公開及重新散布，才會加入這個資料夾。
 
-### 目前收錄狀態（2026-12-02）
+### 目前收錄狀態（2026-12-11）
 
 在自己的 GPT Work 安裝：
 
@@ -54,7 +54,7 @@ Each Skill will be placed in its own subdirectory and will provide:
 A third-party Skill will only be added to this directory after confirming that its source and license permit public publication and redistribution.
 
 
-### Current Entries (2026-12-02)
+### Current Entries (2026-12-11)
 
 Install in your own ChatGPT Work:
 
