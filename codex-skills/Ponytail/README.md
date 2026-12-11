@@ -25,7 +25,7 @@ $ponytail full
 簡化目前專案中重複的程式碼，保留既有功能並驗證修改結果。
 ```
 
-`lite` 提出簡化建議；`full` 主動簡化；`ultra` 先檢視需求與方案的必要性。
+`lite` 照常完成需求，再用一句話點出更省事的做法；`full`（預設）直接採用最精簡、優先使用標準函式庫與原生功能的做法；`ultra` 直接交出最精簡的版本，同時質疑需求本身是否必要。
 
 依上游設計，啟用後會在目前對話持續套用；輸入 `stop ponytail` 或 `normal mode` 可要求停止。
 
@@ -65,7 +65,7 @@ Simplify duplicated code in this project, preserve existing behavior,
 and verify the changes.
 ```
 
-`lite` suggests simplifications; `full` actively simplifies; `ultra` first examines whether the requirements and approach are necessary.
+`lite` builds what is asked and names a lazier alternative in one line; `full` (the default) enforces the simplest approach, preferring the standard library and native features; `ultra` ships the minimal version and challenges the rest of the requirement at the same time.
 
 The upstream instructions keep Ponytail active in the current conversation after invocation. Use `stop ponytail` or `normal mode` to request deactivation.
 

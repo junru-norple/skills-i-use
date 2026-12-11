@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "skill_name": "i-have-adhd",
-  "snapshot_date": "2026-12-02",
+  "snapshot_date": "2026-12-11",
   "purpose": "Work-installation-compatible publication package of the existing skill.",
   "core_and_script_changes": "Response-rule body unchanged. The public SKILL.md omits the unsupported disable-model-invocation frontmatter key.",
   "packaging_changes": [
-    "Preserved the current Work response-rule body, description and Hermes metadata; removed only the unsupported disable-model-invocation frontmatter key.",
-    "Preserved current Work invocation policy; omitted unverified icons, icon fields and policy.products.",
+    "Preserved the current Work response-rule body (identical to upstream 0.2.0), description and Hermes metadata (from upstream 0.1.0); removed only the unsupported disable-model-invocation frontmatter key.",
+    "Deliberately preserved the current Work invocation policy allow_implicit_invocation: true from upstream 0.1.0 (upstream 0.2.0 uses false); omitted unverified icons, icon fields and policy.products.",
     "Omitted the Work-unrelated Gemini configuration where present.",
     "Preserved exact upstream MIT notice and added attribution and per-file hashes."
   ],
@@ -18,7 +18,7 @@
   },
   "files_sha256": {
     "LICENSE": "8acbb618089b738404f76ac60fca1aaa995d9a87995eddf95f0b777acd7f7d2c",
-    "REFERENCES.md": "4039fb523cfe7aebc394170d291771515fb46bc585d791d4eca439cd32252433",
+    "REFERENCES.md": "44255b33f82afc2cc5b0c3e86278b25546c28b040ee87c1d7c43d995490f2868",
     "SKILL.md": "78b25f611a660d350c9516da77152384b7d541f100b353d40c2dcae10de6268f",
     "agents/openai.yaml": "ec0edffe7266808fac66b412413de432a49f29df139453ee90434c9b4066fa82"
   },
@@ -28,6 +28,11 @@
     "version": "0.2.0",
     "commit": "7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d",
     "license": "MIT",
-    "author": "Ayoub Ghriss"
+    "author": "Ayoub Ghriss",
+    "frontmatter_and_invocation_from": {
+      "version": "0.1.0",
+      "commit": "9a7e1f5ea634c83bb66d49dbb563163fd0a854dc",
+      "explicit_only_change": "dfb0c837570bc6874790cacf0df4bd4a4c257d58"
+    }
   }
 }

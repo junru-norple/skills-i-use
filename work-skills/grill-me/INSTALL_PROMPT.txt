@@ -4,11 +4,11 @@
 Skill name：grill-me
 顯示名稱：Grill Me
 Repository：https://github.com/junru-norple/skills-i-use
-固定 Commit：44796b4ae989a99e4545c914e8c006d7f7aeb7ca
-ZIP 下載網址：https://raw.githubusercontent.com/junru-norple/skills-i-use/44796b4ae989a99e4545c914e8c006d7f7aeb7ca/work-skills/grill-me/grill-me.zip
-GitHub API 備用網址：https://api.github.com/repos/junru-norple/skills-i-use/contents/work-skills/grill-me/grill-me.zip?ref=44796b4ae989a99e4545c914e8c006d7f7aeb7ca
-ZIP SHA-256：a8583009b560d0ff85e435e557a59cb9d80ecd452889c2366550f60004f41239
-SKILL.md SHA-256：db98536800041d1eb298d918a4eb50a264ae3d28ae6416da72182443af5f2e48
+固定 Commit：17dbd61c626cdecc24bcf4c8c68b02777dec2cec
+ZIP 下載網址：https://raw.githubusercontent.com/junru-norple/skills-i-use/17dbd61c626cdecc24bcf4c8c68b02777dec2cec/work-skills/grill-me/grill-me.zip
+GitHub API 備用網址：https://api.github.com/repos/junru-norple/skills-i-use/contents/work-skills/grill-me/grill-me.zip?ref=17dbd61c626cdecc24bcf4c8c68b02777dec2cec
+ZIP SHA-256：ef8ce610c9ade06d3679b97e52624140fc69d9069ef8d8a2b93320f3d8ffe7ca
+SKILL.md SHA-256：b4247a2bfb5e1779839d6b620b306bd8b2b42c49e5c0ddf094234db1cb932127
 預期套件檔案數：5（包含 PACKAGE-MANIFEST.json，不含目錄）
 保留的呼叫政策：allow_implicit_invocation: false
 

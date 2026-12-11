@@ -4,10 +4,10 @@
 Skill name：okr
 顯示名稱：OKR
 Repository：https://github.com/junru-norple/skills-i-use
-固定 Commit：44796b4ae989a99e4545c914e8c006d7f7aeb7ca
-ZIP 下載網址：https://raw.githubusercontent.com/junru-norple/skills-i-use/44796b4ae989a99e4545c914e8c006d7f7aeb7ca/work-skills/okr/okr.zip
-GitHub API 備用網址：https://api.github.com/repos/junru-norple/skills-i-use/contents/work-skills/okr/okr.zip?ref=44796b4ae989a99e4545c914e8c006d7f7aeb7ca
-ZIP SHA-256：500a60a73e647762c8382254e8fcbcd1b815c5590099011dd42d71671cdea8d2
+固定 Commit：17dbd61c626cdecc24bcf4c8c68b02777dec2cec
+ZIP 下載網址：https://raw.githubusercontent.com/junru-norple/skills-i-use/17dbd61c626cdecc24bcf4c8c68b02777dec2cec/work-skills/okr/okr.zip
+GitHub API 備用網址：https://api.github.com/repos/junru-norple/skills-i-use/contents/work-skills/okr/okr.zip?ref=17dbd61c626cdecc24bcf4c8c68b02777dec2cec
+ZIP SHA-256：c30e5b706e8ecee96f508e2b074f2df6e283af85765a2b8d5e9ae635001184aa
 SKILL.md SHA-256：0dc4fa62e627566a69aebfc0a144b476ecbbaff44b0e46b1c31a0b9ea70402ac
 預期套件檔案數：13（包含 PACKAGE-MANIFEST.json，不含目錄）
 保留的呼叫政策：allow_implicit_invocation: false

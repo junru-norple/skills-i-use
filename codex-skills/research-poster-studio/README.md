@@ -25,11 +25,13 @@ $research-poster-studio
 
 ### 來源與調整
 
-作者 [junru-norple](https://github.com/junru-norple) 與 ChatGPT 討論後設計及製作。版本 2.0 以 [MIT 授權](https://github.com/junru-norple/skills-i-use/blob/901bc6682afb79b7b338b980fab7d49aa3289875/codex-skills/research-poster-studio/skill/LICENSE)公開。可查看[固定版本的完整技能](https://github.com/junru-norple/skills-i-use/tree/901bc6682afb79b7b338b980fab7d49aa3289875/codex-skills/research-poster-studio/skill)。
+作者 [junru-norple](https://github.com/junru-norple) 與 ChatGPT 討論後設計及製作。版本 2.0 以 [MIT 授權](./skill/LICENSE)公開，完整技能位於 [skill 資料夾](./skill/)。
 
-流程參考 [Paper2Poster](https://github.com/Paper2Poster/Paper2Poster)、[Skill2Poster](https://github.com/LEON-gittech/Skill2Poster) 和 [posterskill](https://github.com/ethanweber/posterskill)。本版新增程式獨立實作。Docling、DuckDB 等評估過的工具及採用理由見[研究來源與採納理由](https://github.com/junru-norple/skills-i-use/blob/901bc6682afb79b7b338b980fab7d49aa3289875/codex-skills/research-poster-studio/skill/references/research-basis.md)。
+流程參考 [Paper2Poster](https://github.com/Paper2Poster/Paper2Poster)、[Skill2Poster](https://github.com/LEON-gittech/Skill2Poster) 和 [posterskill](https://github.com/ethanweber/posterskill)。本版新增程式獨立實作。Docling、DuckDB 等評估過的工具及採用理由見[研究來源與採納理由](./skill/references/research-basis.md)。
 
 公開包沿用本機 2.0 的相容性調整。離線測試會在清理暫存資料前關閉 SQLite 連線，並以 UTF-8 啟動測試子程序。Codex 設定移除了本機不支援的 `api` 產品值。
+
+2026-12-11 重新封裝：先前的固定版本（`901bc66`）附帶一個來源未記錄、再散布授權也未核實的 `assets/icon.svg`。這一版移除該圖示，以及 `agents/openai.yaml` 中的 `icon_small`、`icon_large` 欄位，與 Work 公開包的處理一致；其餘 16 個檔案未變。舊版本仍保留在 Git 歷史中，但安裝 Prompt 已改為釘選新版。
 
 ---
 
@@ -58,8 +60,10 @@ The offline checks use Python. Canva editing and export depend on the tools and 
 
 ### Source and adaptations
 
-Designed and built by [junru-norple](https://github.com/junru-norple) through discussions with ChatGPT. Version 2.0 is released under the [MIT License](https://github.com/junru-norple/skills-i-use/blob/901bc6682afb79b7b338b980fab7d49aa3289875/codex-skills/research-poster-studio/skill/LICENSE). The [full skill package](https://github.com/junru-norple/skills-i-use/tree/901bc6682afb79b7b338b980fab7d49aa3289875/codex-skills/research-poster-studio/skill) is available at the pinned revision.
+Designed and built by [junru-norple](https://github.com/junru-norple) through discussions with ChatGPT. Version 2.0 is released under the [MIT License](./skill/LICENSE). The full skill is in the [skill folder](./skill/).
 
-The workflow draws on [Paper2Poster](https://github.com/Paper2Poster/Paper2Poster), [Skill2Poster](https://github.com/LEON-gittech/Skill2Poster), and [posterskill](https://github.com/ethanweber/posterskill). The new scripts were independently implemented. See the [research references](https://github.com/junru-norple/skills-i-use/blob/901bc6682afb79b7b338b980fab7d49aa3289875/codex-skills/research-poster-studio/skill/references/research-basis.md) for the role of Docling, DuckDB, and other references.
+The workflow draws on [Paper2Poster](https://github.com/Paper2Poster/Paper2Poster), [Skill2Poster](https://github.com/LEON-gittech/Skill2Poster), and [posterskill](https://github.com/ethanweber/posterskill). The new scripts were independently implemented. See the [research references](./skill/references/research-basis.md) for the role of Docling, DuckDB, and other references.
 
 The published package includes the compatibility adjustments in the local 2.0 installation. The offline tests close SQLite connections before temporary files are removed and launch subprocesses in UTF-8 mode. The Codex configuration omits the `api` product value unsupported by the local loader.
+
+Repackaged on 2026-12-11: the previous pinned revision (`901bc66`) included an `assets/icon.svg` with no recorded origin and no verified redistribution license. This version removes that icon and the `icon_small` and `icon_large` fields in `agents/openai.yaml`, matching the Work packages; the other 16 files are unchanged. The old revision remains in Git history, but the installation prompt now pins the new version.

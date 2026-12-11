@@ -6,7 +6,7 @@
 
 [下載 i-have-adhd.zip](./i-have-adhd.zip)
 
-SHA-256：`e9e19beeaf231d3140dee34a2ec2449908345275c568a9e148cc9ebbefc7c851`
+SHA-256：`83ff279cd1b9f86432b5e50808d86f39c06ec6eab094f2146a7397289de17671`
 
 ---
 
@@ -44,12 +44,12 @@ SHA-256：`e9e19beeaf231d3140dee34a2ec2449908345275c568a9e148cc9ebbefc7c851`
 
 ### 我的使用方式
 
-1. 在需要使用的 ChatGPT Work 對話中，透過 Skill 選單或 `@I Have ADHD` 明確呼叫一次。
+1. 在需要使用的 ChatGPT Work 對話中，透過 Skill 選單或 `@I Have ADHD` 明確呼叫一次；模型也可能在判斷適合時自行啟用（見下方說明）。
 2. 呼叫後，直接告訴 ChatGPT 目前需要處理的任務。
 3. Skill 會要求後續回覆在同一個對話中持續採用 ADHD 友善格式。
 4. 如需停止，可輸入 `stop adhd mode` 或 `normal mode`。
 
-公開包保留 UI 的 `allow_implicit_invocation: true`；為相容新安裝的格式驗證，省略 `SKILL.md` 中不受支援的 `disable-model-invocation` 欄位。回覆正文沒有改變，需要明確指定時可使用技能選單。
+**呼叫方式與原版不同：** 原作者在 0.2.0 改為只能手動啟用（`allow_implicit_invocation: false`，並在 `SKILL.md` 設 `disable-model-invocation: true`）。我刻意保留 0.1.0 時期的 `allow_implicit_invocation: true`，讓模型可以自行判斷是否啟用；為相容新安裝的格式驗證，也省略了 `disable-model-invocation` 欄位。因此這個版本可能在你沒有明確呼叫時自動啟用，並在同一對話持續生效，直到輸入 `stop adhd mode` 或 `normal mode`。回覆正文沒有改變，需要明確指定時可使用技能選單。
 
 ### Repository 中的檔案
 
@@ -71,7 +71,7 @@ SHA-256：`e9e19beeaf231d3140dee34a2ec2449908345275c568a9e148cc9ebbefc7c851`
 | `i-have-adhd/agents/openai.yaml` | ChatGPT Work 使用的顯示名稱、簡短說明、預設提示及呼叫政策。   |
 | `i-have-adhd/LICENSE`            | 原專案的完整 MIT 授權條款及原作者著作權聲明。              |
 
-此公開包保留 `allow_implicit_invocation: true`，僅移除格式驗證器不接受的 `disable-model-invocation` 檔頭欄位；差異見 [REFERENCES.md](./REFERENCES.md)。
+此公開包刻意採用 `allow_implicit_invocation: true`（沿用上游 0.1.0；上游 0.2.0 已改為 `false`），並移除格式驗證器不接受的 `disable-model-invocation` 檔頭欄位；差異見 [REFERENCES.md](./REFERENCES.md)。
 
 ### 來源與授權
 
@@ -79,7 +79,8 @@ SHA-256：`e9e19beeaf231d3140dee34a2ec2449908345275c568a9e148cc9ebbefc7c851`
 | ------- | ---------------------------------------------------------------------- |
 | 原作者     | Ayoub Ghriss                                                           |
 | 原始專案    | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd)            |
-| 採用的上游版本 | [0.2.0](https://github.com/ayghri/i-have-adhd/blob/7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d/package.json)  |
+| 回覆正文來源 | [0.2.0](https://github.com/ayghri/i-have-adhd/blob/7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d/package.json)（`7680ceb`；與 0.1.0 正文相同） |
+| 檔頭 metadata 與呼叫設定來源 | [0.1.0 時期版本](https://github.com/ayghri/i-have-adhd/tree/9a7e1f5ea634c83bb66d49dbb563163fd0a854dc/skills/i-have-adhd)（`9a7e1f5`）；上游於 2026-08-06 的 [`dfb0c83`](https://github.com/ayghri/i-have-adhd/commit/dfb0c837570bc6874790cacf0df4bd4a4c257d58) 改為只能手動啟用 |
 | 授權      | [MIT License](https://github.com/ayghri/i-have-adhd/blob/7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d/LICENSE) |
 
 MIT License 允許使用、複製、修改、發布及重新散布。本安裝包保留完整的原作者著作權聲明與 MIT 授權條款。
@@ -89,7 +90,7 @@ MIT License 允許使用、複製、修改、發布及重新散布。本安裝�
 ### 主要修改
 
 1. 2026-12-02 同步目前 Work 的回覆正文，與固定上游 0.2.0 的正文相同。
-2. 保留描述、Hermes metadata 與 UI 呼叫政策；公開包省略不受支援的 `disable-model-invocation` 檔頭欄位。
+2. 描述、Hermes metadata 與 `allow_implicit_invocation: true` 沿用上游 0.1.0（`9a7e1f5`），不是 0.2.0 的設定；這是我刻意保留、讓模型可自行判斷是否啟用的選擇。公開包另省略不受支援的 `disable-model-invocation` 檔頭欄位。
 3. 不帶出圖示及其欄位、宿主產品清單與 Work 不使用的 Gemini 設定。
 4. 保留 Ayoub Ghriss 的完整 MIT 聲明，新增固定來源連結與逐檔雜湊。
 5. 這是公開包同步；未修改已安裝技能，未升級到新上游版，也未重新上傳驗證匯入。
@@ -143,12 +144,12 @@ If the required Work capabilities are unavailable, you can download [`i-have-adh
 
 ### My Usage
 
-1. In the ChatGPT Work conversation where I need it, I explicitly invoke the Skill through the Skill selector or with `@I Have ADHD`.
+1. In the ChatGPT Work conversation where I need it, I explicitly invoke the Skill through the Skill selector or with `@I Have ADHD`. The model may also activate it on its own when it judges it appropriate (see below).
 2. After invoking it, I give ChatGPT the task I want to complete.
 3. The Skill instructs ChatGPT to continue using the ADHD-friendly format for the remainder of the same conversation.
 4. To stop it, I enter `stop adhd mode` or `normal mode`.
 
-The public package retains allow_implicit_invocation: true in UI metadata and omits the unsupported disable-model-invocation frontmatter key for Work installation compatibility. Response-rule text is unchanged. Explicit selection remains available.
+**Invocation differs from upstream:** the original author made the skill explicit-only in 0.2.0 (`allow_implicit_invocation: false` plus `disable-model-invocation: true` in `SKILL.md`). I deliberately keep the 0.1.0-era `allow_implicit_invocation: true` so the model can decide whether to activate it, and omit the unsupported `disable-model-invocation` key for Work installation compatibility. This version may therefore activate without explicit invocation and stay on for the rest of the conversation until `stop adhd mode` or `normal mode`. Response-rule text is unchanged. Explicit selection remains available.
 
 ### Repository Files
 
@@ -170,7 +171,7 @@ The archive also includes REFERENCES.md for attribution and packaging difference
 | `i-have-adhd/agents/openai.yaml` | Defines the ChatGPT Work display name, short description, default prompt, and invocation policy.           |
 | `i-have-adhd/LICENSE`            | Contains the complete upstream MIT License and original copyright notice.                                  |
 
-The UI policy retains allow_implicit_invocation: true. The public SKILL.md omits only the unsupported disable-model-invocation frontmatter key; see REFERENCES.md for the packaging difference.
+The UI policy deliberately uses allow_implicit_invocation: true (from upstream 0.1.0; upstream 0.2.0 uses false). The public SKILL.md also omits the unsupported disable-model-invocation frontmatter key; see REFERENCES.md for the packaging difference.
 
 ### Source and License
 
@@ -178,7 +179,8 @@ The UI policy retains allow_implicit_invocation: true. The public SKILL.md omits
 | --------------------- | ---------------------------------------------------------------------- |
 | Original author       | Ayoub Ghriss                                                           |
 | Upstream project      | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd)            |
-| Upstream version used | [0.2.0](https://github.com/ayghri/i-have-adhd/blob/7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d/package.json)  |
+| Response-rule body source | [0.2.0](https://github.com/ayghri/i-have-adhd/blob/7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d/package.json) (`7680ceb`; identical to the 0.1.0 body) |
+| Frontmatter metadata and invocation source | [0.1.0-era revision](https://github.com/ayghri/i-have-adhd/tree/9a7e1f5ea634c83bb66d49dbb563163fd0a854dc/skills/i-have-adhd) (`9a7e1f5`); upstream switched to explicit-only in [`dfb0c83`](https://github.com/ayghri/i-have-adhd/commit/dfb0c837570bc6874790cacf0df4bd4a4c257d58) on 2026-08-06 |
 | License               | [MIT License](https://github.com/ayghri/i-have-adhd/blob/7680cebf7e0ee3bdd5f7c44104baab573b6b3d5d/LICENSE) |
 
 The MIT License permits use, copying, modification, publication, and redistribution. This installation package retains the complete original copyright notice and MIT License terms.
@@ -188,7 +190,7 @@ This is a modified package prepared for my ChatGPT Work usage. It is not an offi
 ### Main Changes
 
 1. Synchronizes the current Work response-rule body on 2026-12-02; the body matches pinned upstream 0.2.0.
-2. Preserves the description, Hermes metadata and UI invocation policy; omits the unsupported disable-model-invocation frontmatter key.
+2. Keeps the description, Hermes metadata and allow_implicit_invocation: true from upstream 0.1.0 (`9a7e1f5`), not the 0.2.0 settings. This is a deliberate choice so the model can decide whether to activate the skill. Also omits the unsupported disable-model-invocation frontmatter key.
 3. Omits unverified icons, their metadata, host product lists and the Work-unrelated Gemini configuration.
 4. Retains Ayoub Ghriss’s complete MIT notice and adds pinned attribution and file hashes.
 5. Updates the public package without changing the installed skill, upgrading upstream, or claiming a fresh import test.

@@ -6,7 +6,7 @@
 
 [下載 grill-me.zip](./grill-me.zip)
 
-SHA-256：`a8583009b560d0ff85e435e557a59cb9d80ecd452889c2366550f60004f41239`
+SHA-256：`ef8ce610c9ade06d3679b97e52624140fc69d9069ef8d8a2b93320f3d8ffe7ca`
 
 ---
 
@@ -31,7 +31,7 @@ SHA-256：`a8583009b560d0ff85e435e557a59cb9d80ecd452889c2366550f60004f41239`
 1. 將計畫、設計或想法整理成具有依賴關係的決策樹。
 2. 每輪只詢問目前可以獨立回答的問題，並提供選項、取捨及建議答案。
 3. 主動查找可以從對話、檔案、連接來源、檔案系統、網路或工具取得的事實。
-4. 根據每輪回答更新決策樹，再詢問下一批已解除依賴的問題。
+4. 根據每輪回答更新決策樹，再詢問下一批已解除依賴的問題；遇到模糊或不表態的答案會追問到清楚為止。
 5. 在所有重要分支完成後，取得使用者的明確確認才可進入後續行動。
 
 ### 我的安裝方式
@@ -99,6 +99,7 @@ MIT License 允許使用、複製、修改、發布及重新散布。本安裝�
 3. 2026-12-02 將完整 `SKILL.md` 對齊目前 Work，移除只存在於舊 GitHub 包的「禁止互動式選項」句子。
 4. 原作者、固定來源與改編說明移至 `REFERENCES.md`，完整 MIT 著作權聲明隨包保留；不帶出未核實授權的圖示與宿主產品清單。
 5. 新增逐檔雜湊，未修改已安裝 Work，也未重跑完整訪談或重新上傳匯入。
+6. 2026-12-11 加回原作者 `grilling` 的「relentlessly」高強度追問語氣，並新增「持續追問到真正達成共同理解，不接受模糊、含糊或不表態的答案」的規則。提問格式維持本版的內容要求（編號、標題、選項與取捨、建議答案），刻意不採用原作者的 ❓／➡️ 固定排版模板。維護者 Work 中的 Grill Me 將刪除舊版，改以此版重新安裝。
 
 ### 隱私與安全
 
@@ -136,7 +137,7 @@ It instructs ChatGPT to:
 1. Organize the plan, design, or idea into a decision tree with dependencies.
 2. Ask only the currently independent questions in each round, including useful choices, trade-offs, and a recommended answer.
 3. Investigate facts available from the conversation, files, connected sources, filesystem, web, or other tools.
-4. Update the decision tree after each round and ask the next set of newly unblocked questions.
+4. Update the decision tree after each round and ask the next set of newly unblocked questions, pressing on vague or noncommittal answers until they are clear.
 5. Obtain the user’s explicit confirmation after every material branch has been resolved and before taking further action.
 
 ### My Installation Method
@@ -204,6 +205,7 @@ This is a modified package prepared for my ChatGPT Work usage. It is not an offi
 3. Aligns the full SKILL.md with current Work on 2026-12-02, removing the old public package’s extra ban on interactive controls.
 4. Preserves the exact MIT notice and moves attribution to REFERENCES.md; omits unverified icons and host product declarations.
 5. Adds file hashes without changing the installed Work skill, rerunning a full interview, or claiming a fresh import test.
+6. On 2026-12-11, restores the relentless interviewing intensity of the original `grilling` skill and adds a rule to keep pressing until shared understanding is real, without accepting vague, hand-wavy or noncommittal answers. The question format keeps this version's content requirements (numbering, title, choices and trade-offs, recommended answer) and deliberately does not adopt the original ❓/➡️ layout template. The maintainer's Work copy of Grill Me is to be removed and reinstalled from this version.
 
 ### Privacy and Safety
 
