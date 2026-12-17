@@ -1,0 +1,7 @@
+interface:
+  display_name: "雙重 AI協作"
+  short_description: "由 Codex 主導，與 Claude Code 共同提案、查證及交叉審查"
+policy:
+  products:
+    - CODEX
+  allow_implicit_invocation: false
