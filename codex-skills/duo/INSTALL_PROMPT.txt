@@ -2,7 +2,7 @@
 
 Repository: https://github.com/junru-norple/skills-i-use
 Version: 2.0
-Commit: 尚待釘選，請勿執行此草稿 / Pending pin. Do not run this draft.
+Commit: d30d9917ff252bf0b379620f5f9d924528604994
 Skill directory: codex-skills/duo/skill
 Skill name: duo
 Destination: %USERPROFILE%\.agents\skills\duo
@@ -31,3 +31,8 @@ During installation, do not run duo.py or change the records and deliverables in
 5. Report the destination, source commit, hash verification, Codex skill discovery, and hook configuration separately. Identify anything unverified. Remind the user to review and trust the hook in Codex and start a new conversation with $duo.
 
 SHA-256 (paths relative to the skill directory)
+711b64801cb8eef29f2083c0a9e0fb2e1abdb35135b642c0945354da509258a0  LICENSE
+a212138386372db17ae9c54f40e819281efec09bca445efaed4a039e3e263593  SKILL.md
+00e14573763c692b913fc873212d10eea4bb64f7b0fa50357d40d47dcc5c8000  agents/openai.yaml
+db7b2904104952f954e5dfb95947780cc370018d705ad1c248d2eb61ce2f8af8  references/setup.md
+5ddda95ff34010d467c2d251220083a6cb0ff7876878e5e0750c6ee549e52a94  scripts/duo.py
