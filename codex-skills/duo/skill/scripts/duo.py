@@ -14,7 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from uuid import UUID
+from uuid import UUID, uuid4
 
 SKILL = Path(__file__).resolve().parents[1] / "SKILL.md"
 STATE = Path.home() / ".duo"
@@ -30,31 +30,69 @@ MAX_FILES = 5_000
 SCAN_SECONDS = 20
 MAX_FILE_BYTES = 1024 * 1024
 MASK = "[已遮蔽]"
-# Mask complete PEM bodies (including diff lines), provider keys, bearer tokens
-# and credential values in common config, shell, and JSON formats.
+SESSION_FILE = "session_id.txt"
+STATE_FILES = ("messages.jsonl", "rounds.jsonl", "cwd.txt", SESSION_FILE)
+
+# These signatures are meaningful even outside a credential assignment.
 SECRET = re.compile(
     r"-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PRIVATE KEY-----|\Z)"
-    r"|(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|glpat-|hf_|sk_live_|rk_live_|sk_test_)"
+    r"|(?<![a-zA-Z0-9])(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|glpat-|hf_|sk_live_|rk_live_|sk_test_)"
     r"[A-Za-z0-9_-]{16,}"
     r"|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}"
     r"|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"
-    r"|(?P<label>(?i:\bbearer[ \t]+|(?:\b|_)(?:api[_-]?key|access[_-]?key(?:[_-]?id)?|"
-    r"secret(?:[_-]?access)?[_-]?key|client[_-]?secret|password|passwd|token|secret)"
-    r"""['"]?[ \t]*[:=][ \t]*(?:bearer[ \t]+)?+))"""
-    r"""(?:"(?!\[已遮蔽\])(?:\\.|[^"\\\r\n])+"|'(?!\[已遮蔽\])(?:\\.|[^'\\\r\n])+'"""
-    r"""|(?!\[已遮蔽\])[^\s"'<>，。；、]+)"""
+)
+QUOTED_FIELD = re.compile(
+    r"(?P<label>(?:\b|_)(?:api[_-]?key|access[_-]?key(?:[_-]?id)?|"
+    r"secret(?:[_-]?access)?[_-]?key|client[_-]?secret|password|passwd|token|secret|"
+    r"(?P<auth>authorization))"
+    r"""['"]?[ \t]*[:=][ \t]*)"""
+    r"""(?P<literal>"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')""", re.I
+)
+REFERENCE = re.compile(
+    r"<[^<>]+>|\$\{.+\}|\{\{.+\}\}|\$[\w.]+|%[\w.]+%"
+    r"|(?:os\.environ|process\.env|env)(?:\.\w+|\[.+\])"
+    r"|[a-z_][\w.]*\s*(?:\(.*\)|\[.+\])"
+    r"|(?:str|string|bytes|int|bool|float|SecretStr|SecretBytes)(?:\s*\|\s*None)?", re.I
+)
+# Preserve masking for explicit wire credentials without making a generic
+# unquoted assignment or an HTTP example a reason to deny an entire file.
+WIRE_VALUE = re.compile(
+    r"(?P<label>\b(?:authorization[ \t]*:[ \t]*bearer[ \t]+|aws_secret_access_key[ \t]*=[ \t]*))"
+    r"(?P<value>[A-Za-z0-9._~+/=-]{8,})(?=$|[\s,;\"'])", re.I
 )
 
 
-def redact(text):
-    def replace(match):
-        label = match["label"] or ""
-        value = match[0][len(label):]
-        if label and value.startswith(("'", '"')):
-            return label + value[0] + MASK + value[0]
-        return label + MASK
+def looks_secret(value, *, require_bearer=False):
+    value = value.strip()
+    bearer = re.match(r"bearer[ \t]+", value, re.I)
+    if bearer:
+        value = value[bearer.end():]
+    elif require_bearer:
+        return False
+    return len(value) >= 8 and not REFERENCE.fullmatch(value)
 
-    return SECRET.sub(replace, text)
+
+def secret_field(match):
+    return looks_secret(match["literal"][1:-1], require_bearer=bool(match["auth"]))
+
+
+def contains_secret(text):
+    return bool(SECRET.search(text)) or any(map(secret_field, QUOTED_FIELD.finditer(text)))
+
+
+def redact(text):
+    def replace_field(match):
+        literal = match["literal"]
+        if not secret_field(match):
+            return match[0]
+        return match["label"] + literal[0] + MASK + literal[0]
+
+    def replace_wire(match):
+        return match["label"] + MASK if looks_secret(match["value"]) else match[0]
+
+    text = QUOTED_FIELD.sub(replace_field, text)
+    text = WIRE_VALUE.sub(replace_wire, text)
+    return SECRET.sub(MASK, text)
 
 
 def linked(path):
@@ -72,12 +110,19 @@ def initialize(folder):
     if linked(folder) or linked(folder / "work"):
         raise ValueError("unsafe state path")
     (folder / "work").mkdir(parents=True, exist_ok=True)
-    for name in ("messages.jsonl", "rounds.jsonl", "cwd.txt"):
+    for name in STATE_FILES:
         path = folder / name
         if linked(path) or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
             raise ValueError("unsafe state file")
         if not path.exists():
-            path.touch()
+            if name == SESSION_FILE:
+                try:
+                    with path.open("x", encoding="ascii") as marker:
+                        marker.write(uuid4().hex)
+                except FileExistsError:
+                    pass  # another command initialized the same activation
+            else:
+                path.touch()
 
 
 def remove_session(folder):
@@ -149,9 +194,14 @@ def project_path(value):
     return path
 
 
-def append_record(path, **values):
+def append_record(path, *, expected_session=None, **values):
     row = {key: redact(value) for key, value in values.items()}
     with path.open("a", encoding="utf-8") as log:
+        # Open the log before checking, so a later off/on cannot redirect the write.
+        if expected_session is not None:
+            current = (path.parent / SESSION_FILE).read_text(encoding="ascii")
+            if not current or current != expected_session:
+                return
         log.write(json.dumps(row, ensure_ascii=False) + "\n")
     os.utime(path.parent)
 
@@ -305,7 +355,7 @@ def scan(roots):
                     continue
                 else:
                     content = raw.decode("utf-8", "replace")
-                if SECRET.search(content):
+                if contains_secret(content):
                     blocked.append(path)
                     notices.append(f"疑似含金鑰，本輪禁止讀取 {path}")
     return blocked, notices
@@ -357,7 +407,7 @@ def consult(brief, project, folder):
 
         blocked, notices = scan([project, work] if project else [work])
         deny = [f"Read(//**/{p})" for p in DENIED]
-        deny.extend(f"Read(//**/.duo/*/{p})" for p in ("messages.jsonl", "rounds.jsonl", "cwd.txt"))
+        deny.extend(f"Read(//**/.duo/*/{p})" for p in STATE_FILES)
         deny.extend(read_rule(path) for path in blocked)
         # A file avoids the Windows command length limit on large deny lists.
         settings = Path(clean) / "settings.json"
@@ -438,12 +488,15 @@ def main():
         return solo("請指定專案絕對路徑")
     project = project_path(source)
     if args.action == "ask":
+        session_id = (folder / SESSION_FILE).read_text(encoding="ascii")
         brief = sys.stdin.read()
-        log = folder / "rounds.jsonl"
-        original = log.stat()
         result = consult(brief, project, folder)
-        if result["mode"] == "claude" and log.exists() and os.path.samestat(original, log.stat()):
-            append_record(log, brief=brief, answer=result["answer"])
+        if result["mode"] == "claude":
+            try:
+                append_record(folder / "rounds.jsonl", expected_session=session_id,
+                              brief=brief, answer=result["answer"])
+            except FileNotFoundError:
+                pass  # off removed the session while Claude was running
         return result
     return {"active": True, "project": str(project) if project else None,
             "work": str(folder / "work")}

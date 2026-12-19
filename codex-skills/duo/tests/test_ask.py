@@ -105,8 +105,10 @@ class AskTests(unittest.TestCase):
         for name in (".env", ".env.*", "*.env", "*.pem", "*.key", "*.pfx", ".npmrc", ".netrc",
                      ".ssh/**", ".aws/**", ".git/**", "*credentials*.json", "secrets/**",
                      "auth.json", ".codex/**", ".claude/**", ".duo/*/rounds.jsonl",
-                     ".duo/*/messages.jsonl", ".duo/*/cwd.txt"):
+                     ".duo/*/messages.jsonl", ".duo/*/cwd.txt", ".duo/*/session_id.txt"):
             self.assertIn(f"Read(//**/{name})", deny)
+        session_id = (self.folder / "session_id.txt").read_text(encoding="ascii")
+        self.assertNotIn(session_id, request["input"])
 
     def test_other_auth_or_inactive_never_sends(self):
         with patch.dict(os.environ, DUO_TEST_AUTH="api_key"):
@@ -172,15 +174,93 @@ class AskTests(unittest.TestCase):
                     "AKIA" + "A" * 16, "ASIA" + "B" * 16, "AIza" + "z" * 35,
                     "xoxb-" + "1" * 16, "glpat-" + "X" * 24, "hf_" + "f" * 35,
                     "eyJ" + "x" * 12 + ".payload.signature",
-                    "-----BEGIN OPENSSH PRIVATE KEY-----\nprivate\n-----END OPENSSH PRIVATE KEY-----"):
+                    "-----BEGIN OPENSSH " "PRIVATE KEY-----\nprivate\n-----END OPENSSH PRIVATE KEY-----"):
+            self.assertTrue(self.duo.contains_secret(key))
             self.assertEqual(self.duo.redact("前" + key + "後"), "前[已遮蔽]後")
-        for text in ('API_KEY="abc123!tail@value"', 'password="abc!def ghi"',
-                     '{"access_token":"secret!rest"}', "Authorization: Bearer abcdef==",
+        for text in ('API_KEY="{}"'.format("abc123!tail@value"), 'password="{}"'.format("abc!def ghi"),
+                     json.dumps({"access_token": "secret!rest"}), "Authorization: Bearer abcdef==",
                      "AWS_SECRET_ACCESS_KEY=abcdef/zzzz+"):
             masked = self.duo.redact(text)
             self.assertIn("[已遮蔽]", masked)
             self.assertEqual(self.duo.redact(masked), masked)
             self.assertNotRegex(masked, "abc|tail|def|rest|zzzz")
+
+    def test_code_and_placeholders_are_neither_blocked_nor_masked(self):
+        examples = (
+            'def login(user: str, password: str) -> bool:',
+            'token = os.environ["GITHUB_TOKEN"]',
+            'const config = { apiKey: process.env.API_KEY };',
+            'secret: ${SECRET_FROM_VAULT}',
+            'password=至少12碼',
+            'token = "<insert-token-here>"',
+            'secret: "${SECRET_FROM_VAULT}"',
+            'password: "Optional[str]"',
+            'def login(password: "SecretStr"):',
+            'token = "Bearer ${API_TOKEN}"',
+            '{"Authorization": "Bearer ${API_TOKEN}"}',
+            '{"Authorization": "process.env.AUTHORIZATION"}',
+            'task-abcdefghijklmnopqrstuv',
+            'apiKey: "process.env.API_KEY"',
+            """token = 'os.environ["GITHUB_TOKEN"]'""",
+            'password = "vault.read(\'db_password\')"',
+            'secret = "short"',
+            'password = "[已遮蔽]"',
+        )
+        for i, example in enumerate(examples):
+            with self.subTest(example=example):
+                self.assertEqual(self.duo.redact(example), example)
+                (self.project / f"code{i}.txt").write_text(example, encoding="utf-8")
+        self.assertEqual(self.duo.scan([self.project]), ([], []))
+        self.submit("\n".join(examples))
+        request = self.ask()
+        for example in examples:
+            self.assertIn(example, request["input"])
+
+    def test_json_bearer_credential_is_detected_without_masking_references(self):
+        header = json.dumps({"Authorization": "Bearer abcdefgh1234"})
+        self.assertTrue(self.duo.contains_secret(header))
+        masked = self.duo.redact(header)
+        self.assertEqual(json.loads(masked), {"Authorization": "[已遮蔽]"})
+        self.assertFalse(self.duo.contains_secret(masked))
+        reference = "Authorization: Bearer process.env.API_TOKEN"
+        self.assertEqual(self.duo.redact(reference), reference)
+        self.assertFalse(self.duo.contains_secret(reference))
+
+    def test_hardcoded_credentials_are_both_blocked_and_masked(self):
+        examples = (
+            ("API_KEY", "sk-ant-api03-" + "abcdefghijklmnopqrstuv"),
+            ("password", "Hunter2!Hunter2"),
+            ("client_secret", "ab12345!"),
+        )
+        for i, (field, value) in enumerate(examples):
+            with self.subTest(field=field):
+                source = f'{field} = "{value}"'
+                path = self.project / f"literal{i}.txt"
+                path.write_text(source, encoding="utf-8")
+                self.assertIn(path, self.duo.scan([self.project])[0])
+                self.assertEqual(self.duo.redact(source), f'{field} = "[已遮蔽]"')
+
+    def test_git_project_only_blocks_the_hardcoded_key(self):
+        self.git("init", "-q")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--allow-empty", "-qm", "base")
+        normal = self.project / "login.py"
+        hardcoded = self.project / "config.py"
+        key = "sk-ant-api03-" + "abcdefghijklmnopqrstuv"
+        normal.write_text("def login(password: str):\n    pass\n", encoding="utf-8")
+        hardcoded.write_text(f'API_KEY = "{key}"\n', encoding="utf-8")
+        self.git("add", "login.py", "config.py")
+        request = self.ask()
+        deny = request["settings"]["permissions"]["deny"]
+        dynamic = [rule for rule in deny if not rule.startswith("Read(//**/")]
+        self.assertEqual(dynamic, [self.duo.read_rule(hardcoded)])
+        self.assertNotIn(self.duo.read_rule(normal), deny)
+        prompt = request["input"]
+        self.assertIn("+def login(password: str):", prompt)
+        self.assertIn('+API_KEY = "[已遮蔽]"', prompt)
+        self.assertNotIn(key, prompt)
+        self.assertIn(f"本輪禁止讀取 {hardcoded}", prompt)
+        self.assertNotIn(f"本輪禁止讀取 {normal}", prompt)
 
     def test_scan_denies_only_current_hits_and_reports_limits(self):
         target = self.project / "data A.txt"
@@ -272,10 +352,21 @@ class AskTests(unittest.TestCase):
             self.submit("$duo 新任務")
             return {"mode": "claude", "answer": "舊回覆"}
 
-        with patch.object(self.duo, "consult", close_and_reopen):
+        # A filesystem can immediately recycle the old log's file number.
+        with patch.object(self.duo, "consult", close_and_reopen), patch.object(
+                os.path, "samestat", return_value=True):
             self.call("ask", "舊任務")
         self.assertEqual((self.folder / "rounds.jsonl").read_bytes(), b"")
         self.assertNotIn("舊任務", self.ask()["input"])
+
+    def test_closing_during_ask_never_recreates_the_session(self):
+        def close(*args):
+            self.call("off", "")
+            return {"mode": "claude", "answer": "舊回覆"}
+
+        with patch.object(self.duo, "consult", close):
+            self.call("ask", "舊任務")
+        self.assertFalse(self.folder.exists())
 
     def test_old_keys_are_redacted_again_before_attaching(self):
         log = self.folder / "rounds.jsonl"

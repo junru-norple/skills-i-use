@@ -79,6 +79,34 @@ class ThreadStateTests(unittest.TestCase):
         self.cli("on", "不應重複補記")
         self.assertEqual(self.prompts(), ["第一則 [已遮蔽]"])
 
+    def test_session_id_changes_only_after_reopening(self):
+        marker = self.state / "session_id.txt"
+        self.submit("$duo 開始")
+        first = marker.read_text(encoding="ascii").strip()
+        self.assertRegex(first, r"^[0-9a-f]{32}$")
+        self.submit("繼續")
+        self.cli("status")
+        self.cli("on", "重複啟用")
+        self.assertEqual(marker.read_text(encoding="ascii").strip(), first)
+        self.cli("off")
+        self.assertFalse(marker.exists())
+        self.cli("on", "重新開啟")
+        second = marker.read_text(encoding="ascii").strip()
+        self.assertRegex(second, r"^[0-9a-f]{32}$")
+        self.assertNotEqual(second, first)
+
+    def test_session_id_added_to_existing_state_without_losing_history(self):
+        (self.state / "work").mkdir(parents=True)
+        logs = {"messages.jsonl": '{"prompt":"原話"}\n',
+                "rounds.jsonl": '{"brief":"簡報","answer":"回覆"}\n'}
+        for name, contents in logs.items():
+            (self.state / name).write_text(contents, encoding="utf-8")
+        self.assertTrue(self.cli("status")["active"])
+        marker = self.state / "session_id.txt"
+        self.assertRegex(marker.read_text(encoding="ascii").strip(), r"^[0-9a-f]{32}$")
+        for name, contents in logs.items():
+            self.assertEqual((self.state / name).read_text(encoding="utf-8"), contents)
+
     def test_hook_masks_keys_before_writing(self):
         prefixes = ["sk-", "sk-ant-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"]
         tokens = [prefix + "A" * 36 for prefix in prefixes]

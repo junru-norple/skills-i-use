@@ -32,11 +32,13 @@ $duo
 - **Git 變更**。自動附上授權目錄內的 `git diff HEAD` 與未追蹤檔名。差異超過 200,000 位元組時改附統計，請 Claude 直接讀取相關檔案。
 - **權限與遮蔽**。只提供 Read、Glob、Grep、WebSearch 和 WebFetch。腳本在記錄及送出前把符合特徵的金鑰換成 `[已遮蔽]`。保留原有禁讀清單，包括 `.env`、`.git`、`.codex` 和 `.claude`。每次呼叫前再掃描專案與 work，暫時禁止讀取疑似含金鑰的檔案並列出檔名。掃描略過 `.git`、`node_modules`、虛擬環境、二進位檔與大於 1 MiB 的檔案。達 5,000 檔或 20 秒上限時會提示掃描未完成。
 
-遮蔽和掃描可能漏掉機密。略過掃描的檔案不一定禁止讀取。Git 差異仍會以遮蔽後的文字附上。請只在能分享相關內容的對話中開啟。
+掃描會辨識 PEM 私鑰、常見服務金鑰、AWS、Google、Slack 憑證和 JWT。一般密碼或金鑰欄位須有引號包住的字面值，去除首尾空白後至少 8 個字元，才進一步判斷。掃描和文字遮蔽都會排除常見的佔位符、環境變數引用、函式呼叫及型別註記。傳送文字時也會遮蔽明確的 HTTP Bearer 憑證與 AWS 私密存取金鑰。
+
+遮蔽和掃描可能漏掉機密，例如缺少服務特徵且未加引號的密碼。略過掃描的檔案不一定禁止讀取。Git 差異仍會以遮蔽後的文字附上。請只在能分享相關內容的對話中開啟。
 
 ### 本機紀錄與用量
 
-資料位於 `%USERPROFILE%\.duo\<對話ID>\`。`cwd.txt` 記錄最近工作目錄，`messages.jsonl` 保存使用者原話，`rounds.jsonl` 保存簡報及回覆。Claude 只能直接讀取這個目錄中的 `work\`。腳本不讀 Codex 對話紀錄檔，亦不使用 `SessionEnd`。
+資料位於 `%USERPROFILE%\.duo\<對話ID>\`。`cwd.txt` 記錄最近工作目錄，`messages.jsonl` 保存使用者原話，`rounds.jsonl` 保存簡報及回覆。每次從關閉轉為開啟，腳本都會產生新的隨機代號並存入 `session_id.txt`，避免關閉前送出的請求把回覆寫進重開後的紀錄。Claude 只能直接讀取這個目錄中的 `work\`。腳本不讀 Codex 對話紀錄檔，亦不使用 `SessionEnd`。
 
 腳本首次執行會將 `%USERPROFILE%\.codex\duo\active\` 的舊標記轉成新格式，維持開啟。每次執行會清除其他超過 7 天沒有變動的對話資料夾，也一併關閉那些對話的 duo。這些刪除只涵蓋本機的 duo 資料。
 
@@ -86,11 +88,13 @@ Use `$duo status` to check the switch. Sending `$duo off` or 關閉雙重 AI協�
 - **Git changes.** Each call includes `git diff HEAD` and untracked filenames within the authorized folder. Above 200,000 bytes, the script sends diff statistics and asks Claude to read the relevant files.
 - **Permissions and key masking.** Only Read, Glob, Grep, WebSearch and WebFetch are available. The script replaces recognized keys with `[已遮蔽]` before logging or sending text. The original deny list remains, including `.env`, `.git`, `.codex` and `.claude`. Before each request the script scans the project and work, temporarily blocks files that appear to contain keys, and lists them for Claude. It skips `.git`, `node_modules`, virtual environments, binaries and files over 1 MiB. It flags incomplete scans at 5,000 files or 20 seconds.
 
-Masking and scanning can miss secrets. Files skipped by the scanner may still be readable. Git diffs are attached as masked text. Use duo only when you can share the material.
+The scanner recognizes PEM private keys, common service keys, AWS, Google and Slack credentials, and JWTs. For generic password or key fields, it checks only quoted literals with at least eight characters after trimming whitespace. Both scanning and masking exclude common placeholders, environment references, function calls and type annotations. Outgoing text also masks explicit HTTP Bearer credentials and AWS secret access keys.
+
+Masking and scanning can miss secrets, including unquoted passwords without a recognizable service signature. Files skipped by the scanner may still be readable. Git diffs are attached as masked text. Use duo only when you can share the material.
 
 ### Local data and usage
 
-Each conversation has a folder at `%USERPROFILE%\.duo\<thread-ID>\`. It holds the latest working directory in `cwd.txt`, user messages in `messages.jsonl` and briefs and replies in `rounds.jsonl`. Claude can only read files directly inside the `work\` subtree of this folder. The script never reads Codex transcripts or uses a `SessionEnd` hook.
+Each conversation has a folder at `%USERPROFILE%\.duo\<thread-ID>\`. It holds the latest working directory in `cwd.txt`, user messages in `messages.jsonl` and briefs and replies in `rounds.jsonl`. Each activation generates a new random identifier in `session_id.txt` so replies to requests made before shutdown cannot enter a reopened session’s log. Claude can directly read only the `work\` subtree of this folder. The script never reads Codex transcripts or uses a `SessionEnd` hook.
 
 The first run migrates markers from `%USERPROFILE%\.codex\duo\active\` and keeps those conversations active. Each run removes other conversations’ folders after more than seven days without changes, turning duo off for them. Deletion covers local duo data only.
 
