@@ -1,0 +1,384 @@
+"""Integration tests using a temporary profile, a local Git repo and a fake CLI."""
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+HERE = Path(__file__).resolve().parent
+SCRIPT = HERE.parent / "skill" / "scripts" / "duo.py"
+FAKE = HERE / "fake_claude.py"
+TOKEN = "ghp_" + "f" * 36
+
+
+class AskTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name).resolve()
+        self.home = root / "test user"
+        self.project = self.home / "專案 A"
+        self.project.mkdir(parents=True)
+        self.capture = root / "request.json"
+        self.thread = str(uuid4())
+        self.folder = self.home / ".duo" / self.thread
+        self.work = self.folder / "work"
+        env = dict(USERPROFILE=str(self.home), HOME=str(self.home), CODEX_THREAD_ID=self.thread,
+                   LOCALAPPDATA=str(root / "local"), CODEX_HOME=str(self.home / ".codex"),
+                   DUO_TEST_CAPTURE=str(self.capture), DUO_TEST_ANSWER="第一次回覆 " + TOKEN,
+                   ANTHROPIC_API_KEY="unused", GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_CONFIG_COUNT="0")
+        self.enterContext(patch.dict(os.environ, env))
+        spec = importlib.util.spec_from_file_location("duo", SCRIPT)
+        self.duo = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.duo)
+        self.assertEqual(self.duo.STATE, self.folder.parent)
+        self.duo.CLAUDE = FAKE
+        real_run = subprocess.run
+
+        def launch(argv, **kwargs):
+            if argv[0] == FAKE:
+                if "-p" in argv:
+                    self.assertEqual(kwargs["timeout"], 360)
+                argv = [sys.executable, "-I", "-X", "utf8", "-B", *argv]
+            else:
+                self.assertEqual(argv[0], "git")
+            return real_run(argv, **kwargs)
+
+        self.enterContext(patch.object(subprocess, "run", launch))
+        self.submit("$duo 暗號青梅 " + TOKEN)
+
+    def call(self, action, data, *options):
+        with patch.object(sys, "argv", ["duo.py", action, *options]), patch.object(
+                sys, "stdin", io.StringIO(data)):
+            return self.duo.main()
+
+    def submit(self, prompt, cwd=None):
+        self.call("hook", json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": prompt,
+                                      "session_id": self.thread, "cwd": str(cwd or self.project)}))
+
+    def ask(self, brief="獨立提案", *options):
+        result = self.call("ask", brief, *options)
+        self.assertEqual(result["mode"], "claude", result)
+        self.assertEqual(result["models"], ["fake-opus"])
+        self.assertNotIn(TOKEN, result["answer"])
+        return json.loads(self.capture.read_text(encoding="utf-8"))
+
+    def git(self, *args):
+        subprocess.run(["git", *args], cwd=self.project, check=True, capture_output=True)
+
+    def init_repo(self):
+        self.git("init", "-q")
+        path = self.project / "tracked.txt"
+        path.write_text("original\n", encoding="utf-8")
+        self.git("add", "tracked.txt")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "-qm", "base")
+        return path
+
+    def test_read_only_model_and_subscription(self):
+        request = self.ask()
+        args = request["args"]
+        self.assertEqual(json.loads(self.capture.with_suffix(".auth").read_text()), ["auth", "status"])
+        self.assertFalse(request["key_present"])
+        self.assertTrue(request["settings"]["disableAllHooks"])
+        self.assertEqual(request["effort"], "xhigh")
+        self.assertEqual(Path(request["cwd"]), self.project)
+        for flag in ("--restricted", "--safe-mode", "--no-session-persistence", "--no-chrome",
+                     "--strict-mcp-config"):
+            self.assertIn(flag, args)
+        for flag, value in (("--model", "opus"), ("--effort", "xhigh"),
+                            ("--permission-mode", "dontAsk"), ("--permission-prompts", "none"),
+                            ("--tools", "WebSearch,WebFetch,Read,Glob,Grep")):
+            self.assertEqual(args[args.index(flag) + 1], value)
+        self.assertEqual(args.count("--add-dir"), 1)
+        self.assertEqual(Path(args[args.index("--add-dir") + 1]), self.work)
+        self.assertNotIn(str(self.folder), args)
+        self.assertFalse(Path(args[args.index("--settings") + 1]).exists())
+        deny = request["settings"]["permissions"]["deny"]
+        for name in (".env", ".env.*", "*.env", "*.pem", "*.key", "*.pfx", ".npmrc", ".netrc",
+                     ".ssh/**", ".aws/**", ".git/**", "*credentials*.json", "secrets/**",
+                     "auth.json", ".codex/**", ".claude/**", ".duo/*/rounds.jsonl",
+                     ".duo/*/messages.jsonl", ".duo/*/cwd.txt", ".duo/*/session_id.txt"):
+            self.assertIn(f"Read(//**/{name})", deny)
+        session_id = (self.folder / "session_id.txt").read_text(encoding="ascii")
+        self.assertNotIn(session_id, request["input"])
+
+    def test_other_auth_or_inactive_never_sends(self):
+        with patch.dict(os.environ, DUO_TEST_AUTH="api_key"):
+            self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
+        self.submit("$duo off")
+        self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
+        self.assertFalse(self.folder.exists())
+        self.assertFalse(self.capture.exists())
+
+    def test_no_project_and_override(self):
+        self.submit("請寫一首詩", self.home)
+        self.assertEqual(Path(self.ask()["cwd"]), self.work)
+        other = self.home / "other"
+        other.mkdir()
+        self.assertEqual(Path(self.ask("檢查", "--project", str(other))["cwd"]), other)
+        self.assertEqual(Path(self.ask("檢查", "--project", str(self.folder))["cwd"]), self.work)
+        self.assertEqual(Path(self.ask()["cwd"]), self.work)
+
+    def test_all_messages_and_rounds_are_automatic_and_redacted(self):
+        self.submit("原話第二則")
+        one = self.ask("首輪簡報 " + TOKEN)["input"]
+        self.assertIn("暗號青梅", one)
+        self.assertIn("原話第二則", one)
+        self.assertIn("首輪簡報 [已遮蔽]", one)
+        self.assertNotIn(TOKEN, one)
+        two = self.ask("請複核")["input"]
+        self.assertIn("首輪簡報", two)
+        self.assertIn("第一次回覆 [已遮蔽]", two)
+        self.assertIn("暗號青梅", two)
+        self.assertNotIn(TOKEN, two)
+        logs = (self.folder / "rounds.jsonl").read_text(encoding="utf-8")
+        self.assertNotIn(TOKEN, logs)
+        rows = [json.loads(line) for line in logs.splitlines()]
+        self.assertEqual([row["brief"] for row in rows], ["首輪簡報 [已遮蔽]", "請複核"])
+        self.assertNotIn("暗號青梅", logs)
+
+    def test_quoted_user_text_remains_an_answer_when_attached_next_round(self):
+        marker = "春日紙船-" + uuid4().hex[:10]
+        self.submit(f"公開測試字串「{marker}」。請 Claude 逐字引用，Codex 不要寫在簡報中。")
+        brief = "請在首輪回覆逐字引用使用者原話中的公開測試字串。"
+        with patch.dict(os.environ, DUO_TEST_ANSWER="收到「" + marker + "」"):
+            first = self.ask(brief)["input"]
+        second = self.ask("請複核成品。")["input"]
+        for prompt in (first, second):
+            authored, attachments = prompt.split("以下為腳本自動附件", 1)
+            messages, previous = attachments.split("自動附件｜先前回合", 1)
+            self.assertNotIn(marker, authored)
+            self.assertIn(marker, messages)
+            if prompt == first:
+                self.assertNotIn(marker, previous)
+            else:
+                prior_brief, prior_answer = previous.split("Claude 回覆（answer）", 1)
+                self.assertNotIn(marker, prior_brief)
+                self.assertIn(marker, prior_answer)
+        log = self.folder / "rounds.jsonl"
+        rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([row["brief"] for row in rows], [brief, "請複核成品。"])
+        self.assertEqual(rows[0]["answer"], "收到「" + marker + "」")
+        self.assertNotIn(marker, rows[1]["answer"])
+
+    def test_redaction_patterns(self):
+        for key in ("sk-proj-" + "a" * 40, "sk-ant-api03-" + "b" * 38, "github_pat_" + "c" * 30,
+                    "AKIA" + "A" * 16, "ASIA" + "B" * 16, "AIza" + "z" * 35,
+                    "xoxb-" + "1" * 16, "glpat-" + "X" * 24, "hf_" + "f" * 35,
+                    "eyJ" + "x" * 12 + ".payload.signature",
+                    "-----BEGIN OPENSSH " "PRIVATE KEY-----\nprivate\n-----END OPENSSH PRIVATE KEY-----"):
+            self.assertTrue(self.duo.contains_secret(key))
+            self.assertEqual(self.duo.redact("前" + key + "後"), "前[已遮蔽]後")
+        for text in ('API_KEY="{}"'.format("abc123!tail@value"), 'password="{}"'.format("abc!def ghi"),
+                     json.dumps({"access_token": "secret!rest"}), "Authorization: Bearer abcdef==",
+                     "AWS_SECRET_ACCESS_KEY=abcdef/zzzz+"):
+            masked = self.duo.redact(text)
+            self.assertIn("[已遮蔽]", masked)
+            self.assertEqual(self.duo.redact(masked), masked)
+            self.assertNotRegex(masked, "abc|tail|def|rest|zzzz")
+
+    def test_code_and_placeholders_are_neither_blocked_nor_masked(self):
+        examples = (
+            'def login(user: str, password: str) -> bool:',
+            'token = os.environ["GITHUB_TOKEN"]',
+            'const config = { apiKey: process.env.API_KEY };',
+            'secret: ${SECRET_FROM_VAULT}',
+            'password=至少12碼',
+            'token = "<insert-token-here>"',
+            'secret: "${SECRET_FROM_VAULT}"',
+            'password: "Optional[str]"',
+            'def login(password: "SecretStr"):',
+            'token = "Bearer ${API_TOKEN}"',
+            '{"Authorization": "Bearer ${API_TOKEN}"}',
+            '{"Authorization": "process.env.AUTHORIZATION"}',
+            'task-abcdefghijklmnopqrstuv',
+            'apiKey: "process.env.API_KEY"',
+            """token = 'os.environ["GITHUB_TOKEN"]'""",
+            'password = "vault.read(\'db_password\')"',
+            'secret = "short"',
+            'password = "[已遮蔽]"',
+        )
+        for i, example in enumerate(examples):
+            with self.subTest(example=example):
+                self.assertEqual(self.duo.redact(example), example)
+                (self.project / f"code{i}.txt").write_text(example, encoding="utf-8")
+        self.assertEqual(self.duo.scan([self.project]), ([], []))
+        self.submit("\n".join(examples))
+        request = self.ask()
+        for example in examples:
+            self.assertIn(example, request["input"])
+
+    def test_json_bearer_credential_is_detected_without_masking_references(self):
+        header = json.dumps({"Authorization": "Bearer abcdefgh1234"})
+        self.assertTrue(self.duo.contains_secret(header))
+        masked = self.duo.redact(header)
+        self.assertEqual(json.loads(masked), {"Authorization": "[已遮蔽]"})
+        self.assertFalse(self.duo.contains_secret(masked))
+        reference = "Authorization: Bearer process.env.API_TOKEN"
+        self.assertEqual(self.duo.redact(reference), reference)
+        self.assertFalse(self.duo.contains_secret(reference))
+
+    def test_hardcoded_credentials_are_both_blocked_and_masked(self):
+        examples = (
+            ("API_KEY", "sk-ant-api03-" + "abcdefghijklmnopqrstuv"),
+            ("password", "Hunter2!Hunter2"),
+            ("client_secret", "ab12345!"),
+        )
+        for i, (field, value) in enumerate(examples):
+            with self.subTest(field=field):
+                source = f'{field} = "{value}"'
+                path = self.project / f"literal{i}.txt"
+                path.write_text(source, encoding="utf-8")
+                self.assertIn(path, self.duo.scan([self.project])[0])
+                self.assertEqual(self.duo.redact(source), f'{field} = "[已遮蔽]"')
+
+    def test_git_project_only_blocks_the_hardcoded_key(self):
+        self.git("init", "-q")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--allow-empty", "-qm", "base")
+        normal = self.project / "login.py"
+        hardcoded = self.project / "config.py"
+        key = "sk-ant-api03-" + "abcdefghijklmnopqrstuv"
+        normal.write_text("def login(password: str):\n    pass\n", encoding="utf-8")
+        hardcoded.write_text(f'API_KEY = "{key}"\n', encoding="utf-8")
+        self.git("add", "login.py", "config.py")
+        request = self.ask()
+        deny = request["settings"]["permissions"]["deny"]
+        dynamic = [rule for rule in deny if not rule.startswith("Read(//**/")]
+        self.assertEqual(dynamic, [self.duo.read_rule(hardcoded)])
+        self.assertNotIn(self.duo.read_rule(normal), deny)
+        prompt = request["input"]
+        self.assertIn("+def login(password: str):", prompt)
+        self.assertIn('+API_KEY = "[已遮蔽]"', prompt)
+        self.assertNotIn(key, prompt)
+        self.assertIn(f"本輪禁止讀取 {hardcoded}", prompt)
+        self.assertNotIn(f"本輪禁止讀取 {normal}", prompt)
+
+    def test_scan_denies_only_current_hits_and_reports_limits(self):
+        target = self.project / "data A.txt"
+        target.write_text(TOKEN)
+        for name in (".git", "node_modules", ".venv", "venv"):
+            directory = self.project / name
+            directory.mkdir()
+            (directory / "skip.txt").write_text(TOKEN)
+        (self.project / "large").write_bytes(TOKEN.encode() + b"z" * 1_048_576)
+        (self.project / "binary").write_bytes(b"\0" + TOKEN.encode())
+        request = self.ask()
+        deny = request["settings"]["permissions"]["deny"]
+        self.assertIn(self.duo.read_rule(target), deny)
+        self.assertIn("data A.txt", request["input"])
+        self.assertNotIn(TOKEN, request["input"])
+        self.assertNotRegex(" ".join(deny), "skip.txt|/large|/binary")
+        target.write_text("clean")
+        self.assertNotIn(self.duo.read_rule(target), self.ask()["settings"]["permissions"]["deny"])
+        with patch.object(self.duo, "MAX_FILES", 1):
+            self.assertIn("掃描未完成", self.ask()["input"])
+        with patch.object(self.duo, "SCAN_SECONDS", 0):
+            self.assertIn("掃描未完成", self.ask()["input"])
+
+    def test_git_diff_includes_staged_unstaged_and_untracked_names(self):
+        path = self.init_repo()
+        path.write_text("staged " + TOKEN + "\n", encoding="utf-8")
+        self.git("add", "tracked.txt")
+        with path.open("a", encoding="utf-8") as output:
+            output.write("unstaged\n")
+        (self.project / "新檔案.txt").write_text("private contents")
+        prompt = self.ask()["input"]
+        for item in ("git diff HEAD", "-original", "+staged [已遮蔽]", "+unstaged", "新檔案.txt"):
+            self.assertIn(item, prompt)
+        self.assertNotIn(TOKEN, prompt)
+        self.assertNotIn("private contents", prompt)
+
+    def test_git_stat_over_byte_limit_and_subdirectory_scope(self):
+        path = self.init_repo()
+        path.write_text("外" * 70_000, encoding="utf-8")
+        sub = self.project / "sub"
+        sub.mkdir()
+        (sub / "new.txt").write_text("new")
+        prompt = self.ask()["input"]
+        self.assertIn("git diff --stat", prompt)
+        self.assertIn("tracked.txt", prompt)
+        self.assertIn("sub/new.txt", prompt)
+        self.assertNotIn("外" * 10, prompt)
+        self.submit("切換資料夾", sub)
+        prompt = self.ask()["input"]
+        self.assertIn("new.txt", prompt)
+        self.assertNotIn("tracked.txt", prompt)
+
+    def test_history_limits_favor_recent_and_show_old_headings(self):
+        self.submit("older " + "x" * 30_000)
+        self.submit("最新原話")
+        log = self.folder / "rounds.jsonl"
+        self.duo.append_record(log, brief="舊提案" + "x" * 30_000 + "舊尾端",
+                               answer="舊回應" + "y" * 30_000)
+        self.duo.append_record(log, brief="新提案", answer="z" * 1500 + "最新回應尾端")
+        prompt = self.ask()["input"]
+        for item in ("最新原話", "舊提案", "舊回應", "新提案", "最新回應尾端", "節錄", "省略"):
+            self.assertIn(item, prompt)
+        for item in ("older", "暗號青梅", "舊尾端"):
+            self.assertNotIn(item, prompt)
+        self.duo.append_record(log, brief="最新", answer="a" * 59_900 + "保留尾端")
+        recent = self.duo.history(log, 60_000, rounds=True)
+        self.assertLessEqual(len(recent), 60_000)
+        self.assertIn("保留尾端", recent)
+        self.assertLessEqual(len(self.duo.history(self.folder / "messages.jsonl", 30_000)), 30_000)
+
+    def test_redirected_desktop_is_excluded(self):
+        with patch.object(self.duo, "desktop_path", return_value=self.project):
+            self.assertIsNone(self.duo.project_path(self.project))
+
+    def test_no_project_can_see_only_the_work_subfolder(self):
+        self.submit("無專案", self.home)
+        draft = self.work / "v1.txt"
+        draft.write_text(TOKEN)
+        request = self.ask()
+        self.assertEqual(Path(request["cwd"]), self.work)
+        args = request["args"]
+        self.assertEqual(Path(args[args.index("--add-dir") + 1]), self.work)
+        self.assertIn(self.duo.read_rule(draft), request["settings"]["permissions"]["deny"])
+        self.assertNotIn(TOKEN, request["input"])
+
+    def test_reopening_does_not_retain_an_in_flight_reply(self):
+        def close_and_reopen(*args):
+            self.submit("關閉雙重 AI協作")
+            self.submit("$duo 新任務")
+            return {"mode": "claude", "answer": "舊回覆"}
+
+        # A filesystem can immediately recycle the old log's file number.
+        with patch.object(self.duo, "consult", close_and_reopen), patch.object(
+                os.path, "samestat", return_value=True):
+            self.call("ask", "舊任務")
+        self.assertEqual((self.folder / "rounds.jsonl").read_bytes(), b"")
+        self.assertNotIn("舊任務", self.ask()["input"])
+
+    def test_closing_during_ask_never_recreates_the_session(self):
+        def close(*args):
+            self.call("off", "")
+            return {"mode": "claude", "answer": "舊回覆"}
+
+        with patch.object(self.duo, "consult", close):
+            self.call("ask", "舊任務")
+        self.assertFalse(self.folder.exists())
+
+    def test_old_keys_are_redacted_again_before_attaching(self):
+        log = self.folder / "rounds.jsonl"
+        log.write_text(json.dumps({"brief": TOKEN, "answer": "token=Bearer " + TOKEN}) + "\n")
+        text = self.ask()["input"]
+        self.assertNotIn(TOKEN, text)
+        self.assertIn("token=Bearer [已遮蔽]", text)
+
+    def test_giant_round_stays_bounded_and_preserves_both_openings(self):
+        log = self.folder / "rounds.jsonl"
+        self.duo.append_record(log, brief="brief" + "x" * 80_000, answer="answer" + "y" * 80_000)
+        result = self.duo.history(log, 60_000, rounds=True)
+        self.assertLessEqual(len(result), 60_000)
+        for item in ("brief", "answer", "省略"):
+            self.assertIn(item, result)

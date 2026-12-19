@@ -1,0 +1,111 @@
+# 雙重 AI協作｜duo
+
+## 繁體中文
+
+我用 duo 讓 Codex 和 Claude Code 一起做程式、寫作、研究與規劃。每項實質任務先請 Claude 獨立提案，Codex 完成修改和測試後，再請 Claude 對照原始要求複核成品。所有修改都由 Codex 執行。
+
+**開啟 duo 就會把本對話後續的使用者訊息與成果分享給 Claude。** 請先確認目前工作資料夾可以分享。有不想分享的內容，先關閉 duo 再輸入。
+
+### 需求與安裝
+
+適用於 **Windows 11 本機 Codex**。需要可用的 `CODEX_THREAD_ID`、Codex 內建 Python 3.12 以上、已信任的 `UserPromptSubmit` Hook，以及透過 WinGet 安裝的 Claude Code（`Anthropic.ClaudeCode`）。以 Claude 訂閱帳號登入，`claude auth status` 應顯示 `loggedIn=true`、`authMethod=claude.ai`。Git 專案另需 Git。
+
+1. 開啟 [INSTALL_PROMPT.txt](./INSTALL_PROMPT.txt) 的原始文字（Raw），全選複製，貼到本機 Codex 送出。
+2. Codex 會從指定的 commit 取得 [skill](./skill/) 並逐檔核對 SHA-256。已有安裝時會**直接整個覆蓋，不詢問、不備份**。倉庫的 [tests](./tests/) 不會安裝。
+3. 已有正確的 Hook 就沿用。若需建立或修改 `%USERPROFILE%\.codex\hooks.json`，Codex 會先顯示變更並徵求同意。請在 Codex 檢查並信任 Hook。若找不到技能，重新啟動 Codex。詳見 [Windows 設定](./skill/references/setup.md)。
+
+### 使用
+
+在訊息開頭輸入 `$duo`，或從技能選單選取「雙重 AI協作」。開關只影響目前對話。後續任務不必重複輸入技能名稱。
+
+```text
+$duo
+請為社區圖書館寫一則 120 字的閉館公告。週三停電，週四照常開館。請告訴讀者如何歸還書籍。
+```
+
+輸入 `$duo status` 查詢狀態。傳送 `$duo off` 或「關閉雙重 AI協作」會立即關閉並刪除本對話的 duo 資料，**包括 work 中的所有版本**。需要保留的成品請先另存。
+
+### Claude 看得到什麼
+
+- **專案與成品**。以最新一次 Hook 的 `cwd` 為準，可用 `ask --project "專案絕對路徑"` 覆寫單次呼叫。家目錄與其上層、桌面、磁碟根目錄及 duo 紀錄目錄都視為沒有專案。無專案時 Codex 將每一版成品存進 `work\`，Claude 從這裡啟動。有專案時 Claude 從專案啟動。兩種情況都只把本對話的 `work\` 加入 `--add-dir`。
+- **原話及討論**。每次 `ask` 都附上啟用以來的使用者訊息、先前的 Codex 簡報及 Claude 回覆，分別以約 30,000 字元和 60,000 字元為限。超過時優先保留最新內容，較舊回合只留開頭或省略，並標明截短。
+- **Git 變更**。自動附上授權目錄內的 `git diff HEAD` 與未追蹤檔名。差異超過 200,000 位元組時改附統計，請 Claude 直接讀取相關檔案。
+- **權限與遮蔽**。只提供 Read、Glob、Grep、WebSearch 和 WebFetch。腳本在記錄及送出前把符合特徵的金鑰換成 `[已遮蔽]`。保留原有禁讀清單，包括 `.env`、`.git`、`.codex` 和 `.claude`。每次呼叫前再掃描專案與 work，暫時禁止讀取疑似含金鑰的檔案並列出檔名。掃描略過 `.git`、`node_modules`、虛擬環境、二進位檔與大於 1 MiB 的檔案。達 5,000 檔或 20 秒上限時會提示掃描未完成。
+
+掃描會辨識 PEM 私鑰、常見服務金鑰、AWS、Google、Slack 憑證和 JWT。一般密碼或金鑰欄位須有引號包住的字面值，去除首尾空白後至少 8 個字元，才進一步判斷。掃描和文字遮蔽都會排除常見的佔位符、環境變數引用、函式呼叫及型別註記。傳送文字時也會遮蔽明確的 HTTP Bearer 憑證與 AWS 私密存取金鑰。
+
+遮蔽和掃描可能漏掉機密，例如缺少服務特徵且未加引號的密碼。略過掃描的檔案不一定禁止讀取。Git 差異仍會以遮蔽後的文字附上。請只在能分享相關內容的對話中開啟。
+
+### 本機紀錄與用量
+
+資料位於 `%USERPROFILE%\.duo\<對話ID>\`。`cwd.txt` 記錄最近工作目錄，`messages.jsonl` 保存使用者原話，`rounds.jsonl` 保存簡報及回覆。每次從關閉轉為開啟，腳本都會產生新的隨機代號並存入 `session_id.txt`，避免關閉前送出的請求把回覆寫進重開後的紀錄。Claude 只能直接讀取這個目錄中的 `work\`。腳本不讀 Codex 對話紀錄檔，亦不使用 `SessionEnd`。
+
+腳本首次執行會將 `%USERPROFILE%\.codex\duo\active\` 的舊標記轉成新格式，維持開啟。每次執行會清除其他超過 7 天沒有變動的對話資料夾，也一併關閉那些對話的 duo。這些刪除只涵蓋本機的 duo 資料。
+
+正常每項實質任務至少呼叫兩次，有修改可能需要更多次複核。每次都以新的會話要求 Opus、xhigh，最多等模型 360 秒，重送附件會消耗 Claude 訂閱用量。只有 `mode=claude` 且有有效回覆才算參與。逾時、未登入或額度不足時，Codex 說明缺少的複核並獨立完成。使用者要求雙方同意的動作仍須等待。
+
+### 來源與改編
+
+我（[junru-norple](https://github.com/junru-norple)）將 Chase AI 的 [Council](https://github.com/chaseai-yt/claudex-loop/tree/cd1e259fdf10559630367b808aea75b548723cf8/skills/council)（`cd1e259`）改編為本機 Codex 專用技能。保留首輪簡報不先透露主持方結論、多輪討論和跨模型複核，並參考 `scripts/ask.py`、`scripts/runner.py` 呼叫 Claude、限制工具及解析回覆的做法。
+
+我將角色固定為 Codex 主持和修改、Claude 唯讀提案與複核。每輪開新會話，由腳本附上原話、歷次簡報與回覆、Git 變更，並管理工作目錄與共享成品的存取。另加入對話開關、金鑰遮蔽、檔案掃描及到期清理。
+
+duo 未納入 Gemini／Antigravity、Claude 主持、Codex 擔任受邀模型、多席位選擇與同系列模型替補、寫入回合、Hand-off 委派建置、完整 Loop 流程與計畫核准機制、Council Live 觀看介面、Challenge this，以及 ADR／CONTEXT 格式範本。
+
+保留 Chase AI 的 [MIT 授權原文](./skill/LICENSE)（© 2026 Chase AI）。授權中提到的 Matt Pocock 改編部分，包括 `grill-me-codex` 與 `grill-with-docs-codex` 的第一階段、`CONTEXT-FORMAT.md` 與 `ADR-FORMAT.md`，均未收錄於 duo。
+
+---
+
+## English
+
+I use duo for coding, writing, research and planning in Codex. Claude Code first proposes an independent approach. Codex makes and tests all changes, then asks Claude to check the deliverable against the original request.
+
+**Turning on duo shares your messages and work with Claude from that point on.** Check that you can share the current folder. Turn duo off before entering anything you want to keep private.
+
+### Requirements and installation
+
+Use **local Codex on Windows 11** with `CODEX_THREAD_ID`, the bundled Python 3.12 or later, a trusted `UserPromptSubmit` hook and Claude Code installed through WinGet (`Anthropic.ClaudeCode`). Sign in with a Claude subscription. Run `claude auth status` and check for `loggedIn=true` and `authMethod=claude.ai`. Git projects also need Git.
+
+1. Open [INSTALL_PROMPT.txt](./INSTALL_PROMPT.txt) in Raw view. Copy and send the entire prompt in local Codex.
+2. Codex retrieves [skill](./skill/) from a pinned commit and verifies each SHA-256 hash. It **replaces an existing installation in full without asking or making a backup**. The [tests](./tests/) stay in the repository.
+3. A correct hook stays in place. Codex shows any proposed changes to `%USERPROFILE%\.codex\hooks.json` and waits for approval before writing. Review and trust the hook in Codex. Restart Codex if the skill is missing. See [Windows setup](./skill/references/setup.md) for details.
+
+### Use
+
+Start a message with `$duo` or select 雙重 AI協作 from the skill picker. The switch applies only to this conversation. You can leave the skill name out of follow-up tasks.
+
+```text
+$duo
+Write a short notice for our neighborhood library. A power outage will close it on Wednesday. It reopens on Thursday. Tell readers how to return books.
+```
+
+Use `$duo status` to check the switch. Sending `$duo off` or 關閉雙重 AI協作 turns duo off immediately and deletes this conversation’s local duo data, **including every version in work**. Save a separate copy of any deliverables you want to keep.
+
+### What Claude can see
+
+- **Project and deliverables.** The latest hook event supplies the working directory. Use `ask --project "absolute project path"` to override it for one call. The home directory, its ancestors, the desktop, drive roots and duo storage are excluded. With no project, Codex saves each version in `work\` and Claude starts there. Otherwise Claude starts in the project. In both cases, `--add-dir` grants access only to this conversation’s `work\` subfolder.
+- **Messages and discussion.** Each `ask` includes user messages since activation, plus earlier Codex briefs and Claude replies. The respective limits are about 30,000 and 60,000 characters. Recent material takes priority. The script marks omissions and retains opening excerpts of older rounds when space allows.
+- **Git changes.** Each call includes `git diff HEAD` and untracked filenames within the authorized folder. Above 200,000 bytes, the script sends diff statistics and asks Claude to read the relevant files.
+- **Permissions and key masking.** Only Read, Glob, Grep, WebSearch and WebFetch are available. The script replaces recognized keys with `[已遮蔽]` before logging or sending text. The original deny list remains, including `.env`, `.git`, `.codex` and `.claude`. Before each request the script scans the project and work, temporarily blocks files that appear to contain keys, and lists them for Claude. It skips `.git`, `node_modules`, virtual environments, binaries and files over 1 MiB. It flags incomplete scans at 5,000 files or 20 seconds.
+
+The scanner recognizes PEM private keys, common service keys, AWS, Google and Slack credentials, and JWTs. For generic password or key fields, it checks only quoted literals with at least eight characters after trimming whitespace. Both scanning and masking exclude common placeholders, environment references, function calls and type annotations. Outgoing text also masks explicit HTTP Bearer credentials and AWS secret access keys.
+
+Masking and scanning can miss secrets, including unquoted passwords without a recognizable service signature. Files skipped by the scanner may still be readable. Git diffs are attached as masked text. Use duo only when you can share the material.
+
+### Local data and usage
+
+Each conversation has a folder at `%USERPROFILE%\.duo\<thread-ID>\`. It holds the latest working directory in `cwd.txt`, user messages in `messages.jsonl` and briefs and replies in `rounds.jsonl`. Each activation generates a new random identifier in `session_id.txt` so replies to requests made before shutdown cannot enter a reopened session’s log. Claude can directly read only the `work\` subtree of this folder. The script never reads Codex transcripts or uses a `SessionEnd` hook.
+
+The first run migrates markers from `%USERPROFILE%\.codex\duo\active\` and keeps those conversations active. Each run removes other conversations’ folders after more than seven days without changes, turning duo off for them. Deletion covers local duo data only.
+
+A substantive task normally uses at least two calls. Revisions may need further reviews. Each call requests Opus at xhigh effort in a fresh session and waits up to 360 seconds for the model. Repeated attachments count toward Claude subscription usage. Only `mode=claude` with a valid answer counts as participation. If a call times out, authentication fails or quota runs out, Codex reports the missing review and continues alone. Actions requiring both models’ agreement remain on hold.
+
+### Source and adaptations
+
+I ([junru-norple](https://github.com/junru-norple)) adapted Chase AI’s [Council](https://github.com/chaseai-yt/claudex-loop/tree/cd1e259fdf10559630367b808aea75b548723cf8/skills/council) at `cd1e259` for local Codex. duo retains the independent first proposal, discussion over multiple rounds and cross-model review. The first brief withholds the host’s conclusion. The Claude invocation, tool restrictions and response handling draw on `scripts/ask.py` and `scripts/runner.py`.
+
+I fixed the roles so Codex hosts and edits while Claude proposes and reviews with read-only access. A local script starts a fresh session each round, attaches user messages, prior briefs and replies and Git changes, and manages access to the project and shared work. I also added per-conversation activation, key masking, file scanning and automatic cleanup.
+
+duo omits Gemini via Antigravity, Claude as host, Codex as guest, multi-seat selection and same-family fallback, write rounds, Hand-off builds, the full Loop workflow and its plan approvals, the Council Live viewer, Challenge this, and the ADR and CONTEXT templates.
+
+The [original MIT license](./skill/LICENSE) is preserved unchanged (© 2026 Chase AI). The Matt Pocock adaptations mentioned there are absent from duo. They cover Act 1 of `grill-me-codex` and `grill-with-docs-codex`, plus `CONTEXT-FORMAT.md` and `ADR-FORMAT.md`.
