@@ -10,6 +10,13 @@
 
 這個倉庫用來整理及放置我目前實際使用的 Agent Skills，並依適用及實際使用的環境區分為 ChatGPT Work 與 Codex。
 
+* [ChatGPT Work Skills](./work-skills/README.md)
+* [Codex Skills](./codex-skills/README.md)
+  * [Ponytail](./codex-skills/Ponytail/README.md)
+  * [frontend-design](./codex-skills/frontend-design/README.md)
+  * [研究海報工作室 2.0｜Research Poster Studio 2.0](./codex-skills/research-poster-studio/README.md)
+  * [雙重 AI協作｜duo](./codex-skills/duo/README.md)
+
 收錄內容可能包含：
 
 * 我完全自行製作的 Skills
@@ -45,6 +52,13 @@
 ### About This Repository
 
 This repository is used to organize and store the Agent Skills I currently use. They are categorized as ChatGPT Work or Codex Skills according to the environments they support and the environments in which I actually use them.
+
+* [ChatGPT Work Skills](./work-skills/README.md)
+* [Codex Skills](./codex-skills/README.md)
+  * [Ponytail](./codex-skills/Ponytail/README.md)
+  * [frontend-design](./codex-skills/frontend-design/README.md)
+  * [研究海報工作室 2.0｜Research Poster Studio 2.0](./codex-skills/research-poster-studio/README.md)
+  * [雙重 AI協作｜duo](./codex-skills/duo/README.md)
 
 The repository may include:
 
