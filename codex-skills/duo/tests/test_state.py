@@ -107,6 +107,18 @@ class ThreadStateTests(unittest.TestCase):
         for name, contents in logs.items():
             self.assertEqual((self.state / name).read_text(encoding="utf-8"), contents)
 
+    def test_damaged_session_id_is_replaced_and_never_blocks_turning_off(self):
+        marker = self.state / "session_id.txt"
+        for damaged in (b"", b"\xff\xfe", "代號".encode(), b"../other"):
+            with self.subTest(damaged=damaged):
+                self.submit("$duo 開始")
+                marker.write_bytes(damaged)
+                self.assertTrue(self.cli("status")["active"])
+                self.assertRegex(marker.read_text(encoding="ascii"), r"^[0-9a-f]{32}$")
+                marker.write_bytes(damaged)
+                self.assertFalse(self.cli("off")["active"])
+                self.assertFalse(self.state.exists())
+
     def test_hook_masks_keys_before_writing(self):
         prefixes = ["sk-", "sk-ant-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"]
         tokens = [prefix + "A" * 36 for prefix in prefixes]

@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -41,7 +42,7 @@ class AskTests(unittest.TestCase):
         spec.loader.exec_module(self.duo)
         self.assertEqual(self.duo.STATE, self.folder.parent)
         self.duo.CLAUDE = FAKE
-        real_run = subprocess.run
+        real_run, real_popen = subprocess.run, subprocess.Popen
         self.winget = lambda: 0x8A15002B
         self.updates = 0
         self.on_auth = lambda: None
@@ -55,16 +56,27 @@ class AskTests(unittest.TestCase):
                 self.updates += 1
                 return subprocess.CompletedProcess(argv, self.winget())
             if argv[0] == FAKE:
-                if "-p" in argv:
-                    self.assertEqual(kwargs["timeout"], 360)
-                else:
-                    self.on_auth()
-                argv = [sys.executable, "-I", "-X", "utf8", "-B", *argv]
+                self.on_auth()
             else:
                 self.assertEqual(argv[0], "git")
             return real_run(argv, **kwargs)
 
+        def start(argv, **kwargs):
+            if argv[0] != FAKE:
+                return real_popen(argv, **kwargs)
+            process = real_popen([sys.executable, "-I", "-X", "utf8", "-B", *argv], **kwargs)
+            if "-p" in argv:
+                communicate = process.communicate
+
+                def checked(data=None, timeout=None):
+                    self.assertEqual(timeout, 360)
+                    return communicate(data, timeout=timeout)
+
+                process.communicate = checked
+            return process
+
         self.enterContext(patch.object(subprocess, "run", launch))
+        self.enterContext(patch.object(subprocess, "Popen", start))
         self.submit("$duo 暗號青梅 " + TOKEN)
 
     def call(self, action, data, *options):
@@ -291,44 +303,173 @@ class AskTests(unittest.TestCase):
         self.assertFalse(self.call("status", "")["active"])
         self.assertFalse(self.folder.exists() or closed.exists())
 
-    def test_reopening_while_work_is_in_use_starts_empty(self):
+    def test_reopening_waits_until_the_previous_files_are_gone(self):
         self.ask("舊簡報")
         (self.work / "draft.txt").write_text("舊稿", encoding="utf-8")
         # A Claude request without a project runs inside work, which Windows then cannot delete.
-        claude = subprocess.Popen([sys.executable, "-c", "input()"], cwd=self.work, stdin=subprocess.PIPE)
+        claude = subprocess.Popen([sys.executable, "-c", "print(flush=True); input()"], cwd=self.work,
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        claude.stdout.readline()
         try:
             self.submit("$duo off")
             self.assertFalse(self.call("status", "")["active"])
-            self.submit("$duo 新原話")
-            self.assertTrue(self.call("status", "")["active"])
-            request = self.ask("新簡報")["input"]
+            if os.name == "nt":
+                with self.assertRaises(OSError):
+                    self.submit("$duo 太早重開")
+                self.assertFalse(self.call("status", "")["active"])
         finally:
             claude.communicate(b"\n")
-        self.assertNotIn("舊簡報", request)
-        self.assertNotIn("暗號青梅", request)
+        self.submit("$duo 新原話")
+        request = self.ask("新簡報")["input"]
+        for old in ("舊簡報", "暗號青梅", "太早重開"):
+            self.assertNotIn(old, request)
         self.assertEqual(list(self.work.iterdir()), [])
 
-    def test_ask_that_started_before_shutdown_never_reopens_or_joins_a_new_session(self):
-        def reopen():
+    def test_turning_off_or_reopening_at_any_point_never_mixes_activations(self):
+        def off():
             self.submit("$duo off")
+
+        def reopen():
+            off()
             self.submit("$duo 新原話")
 
-        for name in ("migrate", "cleanup", "initialize"):
-            for change in (lambda: self.submit("$duo off"), reopen):
+        real, launched = self.duo.locked, []
+        for change, earlier in ((off, False), (off, True), (reopen, False), (reopen, True)):
+            for turn in range(1, 8):
                 self.submit("$duo 任務")
-                real, pending = getattr(self.duo, name), [change]
+                if earlier:
+                    self.ask("上一輪")
+                self.capture.unlink(missing_ok=True)
+                count = [0]
 
-                def paused(*args, **kwargs):
+                def locked():
+                    count[0] += 1
+                    if count[0] == turn:
+                        change()
+                    return real()
+
+                with self.subTest(change=change.__name__, turn=turn), patch.object(self.duo, "locked", locked):
+                    result = self.call("ask", "舊簡報")
+                    if count[0] < turn:
+                        break
+                    self.assertEqual(result["mode"] == "claude", self.capture.exists(), result)
+                    launched.append((change, earlier, self.capture.exists()))
+                    self.capture.unlink(missing_ok=True)
+                    self.assertEqual(self.folder.exists(), change is reopen)
+                    if change is reopen:
+                        self.assertEqual((self.folder / "rounds.jsonl").read_bytes(), b"")
+                        self.assertEqual(list(self.folder.glob("update-*")), [])
+                        self.assertNotIn("上一輪", self.ask("新簡報")["input"])
+                off()
+        # Only a change after Claude started can still return an answer, and it is not logged.
+        # The first call of an activation also stores the update result.
+        for change in (off, reopen):
+            for earlier, steps in ((False, 5), (True, 4)):
+                self.assertEqual([sent for *case, sent in launched if case == [change, earlier]],
+                                 [False] * steps + [True])
+
+    def test_late_commands_never_touch_a_newer_activation(self):
+        def hook(prompt):
+            return lambda: self.submit(prompt, self.home)
+
+        commands = {"message": hook("舊原話"), "start": hook("$duo 舊原話"), "off hook": hook("$duo off"),
+                    "on": lambda: self.call("on", "舊原話"), "off": lambda: self.call("off", ""),
+                    "ask": lambda: self.call("ask", "舊簡報")}
+        real = self.duo.locked
+        for name, command in commands.items():
+            for has_id in (True, False):
+                if not has_id and "off" in name:
+                    continue  # without an identifier, turning off always wins
+                self.submit("$duo off")
+                self.submit("$duo 任務")
+                if not has_id:
+                    (self.folder / "session_id.txt").unlink()
+                pending = [True]
+
+                def locked():
                     if pending:
-                        pending.pop()()
-                    return real(*args, **kwargs)
+                        pending.clear()
+                        self.submit("$duo off")
+                        self.submit("$duo 新原話")
+                        (self.work / "draft.txt").write_text("新稿", encoding="utf-8")
+                    return real()
 
-                with self.subTest(name), patch.object(self.duo, name, paused):
-                    self.assertEqual(self.call("ask", "舊簡報")["mode"], "codex-only")
-                self.assertEqual(self.folder.exists(), change is reopen)
-                self.assertFalse(self.capture.exists())
-                if change is reopen:
-                    self.assertEqual((self.folder / "rounds.jsonl").read_bytes(), b"")
+                with self.subTest(command=name, has_id=has_id), patch.object(self.duo, "locked", locked):
+                    command()
+                    self.assertEqual([json.loads(line)["prompt"] for line in (self.folder / "messages.jsonl")
+                                      .read_text(encoding="utf-8").splitlines()], ["$duo 新原話"])
+                    self.assertEqual((self.folder / "cwd.txt").read_text(encoding="utf-8"), str(self.project))
+                    self.assertEqual((self.work / "draft.txt").read_text(encoding="utf-8"), "新稿")
+                    self.assertFalse(self.capture.exists())
+
+    def test_late_commands_never_reopen_after_turning_off(self):
+        real = self.duo.locked
+        for command in (lambda: self.submit("舊原話"), lambda: self.submit("$duo 舊原話"),
+                        lambda: self.call("on", "舊原話"), lambda: self.call("ask", "舊簡報")):
+            self.submit("$duo 任務")
+            pending = [True]
+
+            def locked():
+                if pending:
+                    pending.clear()
+                    self.submit("$duo off")
+                return real()
+
+            with patch.object(self.duo, "locked", locked):
+                command()
+            self.assertFalse(self.folder.exists() or self.capture.exists())
+
+    def test_turning_off_waits_for_the_lock_and_works_even_if_it_is_stuck(self):
+        self.assertLess(self.duo.LOCK_SECONDS, 5)  # the hook timeout in setup.md
+        with self.duo.locked():
+            thread = threading.Thread(target=self.submit, args=("$duo off",))
+            thread.start()
+            time.sleep(.2)
+            self.assertTrue(thread.is_alive())
+        thread.join()
+        self.assertFalse(self.folder.exists())
+        self.submit("$duo 任務")
+        with patch.object(self.duo, "LOCK_SECONDS", .1), self.duo.locked():
+            with self.assertRaises(self.duo.LockTimeout):  # reported as unconfirmed
+                self.submit("$duo off")
+            self.assertIsNone(self.duo.read_session(self.folder))
+        self.submit("關閉後的訊息")
+        self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
+        self.assertFalse(self.folder.exists() or self.capture.exists())
+
+    def test_a_marker_from_an_old_version_works_at_once_and_can_be_turned_off(self):
+        self.submit("$duo off")
+        marker = self.home / ".codex" / "duo" / "active" / self.thread
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+        self.ask("第一次就能用")
+        self.assertFalse(marker.exists())
+        self.submit("$duo off")
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        with marker.open("w") as busy:  # Windows cannot delete it now
+            self.submit("$duo off")
+            self.submit("關閉後的訊息")
+            self.assertFalse(self.call("status", "")["active"])
+            self.assertFalse((self.folder / "messages.jsonl").exists())
+            busy.close()
+        self.assertFalse(self.call("status", "")["active"])
+        self.assertFalse(marker.exists() or self.folder.exists())
+
+    def test_simultaneous_records_are_all_kept(self):
+        log = self.folder / "rounds.jsonl"
+
+        def write(name):
+            for number in range(20):
+                with self.duo.locked():
+                    self.duo.append_record(log, brief=f"{name}-{number}", answer="字" * 5000)
+
+        threads = [threading.Thread(target=write, args=(name,)) for name in "abcd"]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        rows = [json.loads(line)["brief"] for line in log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(len(set(rows)), 80)
 
     def test_other_auth_or_inactive_never_sends(self):
         with patch.dict(os.environ, DUO_TEST_AUTH="api_key"):
@@ -425,12 +566,11 @@ class AskTests(unittest.TestCase):
         self.assertEqual(self.duo.redact("AKIA" + "A" * 16 + TOKEN), "[已遮蔽][已遮蔽]")
         self.assertEqual(self.duo.redact(TOKEN + "eyJ12345678.a.eyJ12345678.p.s"), "[已遮蔽]")
 
-    def test_wire_credentials_joined_to_a_placeholder_are_masked(self):
-        label = "AWS_SECRET_ACCESS_KEY="
-        self.assertEqual(self.duo.redact(label + "xxxxxxxx'TeaF0rest!85'"), label + "[已遮蔽]'TeaF0rest!85'")
-        header = 'curl -H "Authorization: Bearer YOUR_API_KEY" https://example.com'
-        self.assertEqual(self.duo.redact(header), header)
-        self.assertNotIn("YOUR_API_KEY", self.duo.redact(header, placeholders=False))
+    def test_wire_placeholders_are_masked_without_blocking_the_file(self):
+        for text in ("AWS_SECRET_ACCESS_KEY=xxxxxxxx'TeaF0rest!85'", 'AWS_SECRET_ACCESS_KEY=xxxxxxxx",x"',
+                     '"Authorization: Bearer xxxxxxxx" "TeaF0rest!85"'):
+            self.assertEqual(self.duo.redact(text), text.replace("xxxxxxxx", "[已遮蔽]"))
+            self.assertFalse(self.duo.contains_secret(text))
 
     def test_code_and_placeholders_are_neither_blocked_nor_masked(self):
         examples = (
@@ -459,15 +599,19 @@ class AskTests(unittest.TestCase):
             '{"Authorization": "Bearer YOUR_API_TOKEN"}',
             '{"api_key": "YOUR_API_KEY", "region": "tw"}',
             'client_secret = "YOUR_CLIENT_SECRET"  # replace this',
-            '使用 `token = "your-token-here"` 測試',
             '{"token":"xxxxxxxx","user":"web"}',
             '[{"token":"xxxxxxxx"},{"token":"xxxxxxxx"}]',
             '{"token":"xxxxxxxx","$schema":1}',
-            'token = "xxxxxxxx"\n\n[[server]]  # note\nport = 1',
+            'token = "xxxxxxxx"\n\n[[server]]\nport = 1',
             'token = "xxxxxxxx"\n\nimport os',
             'token = "xxxxxxxx"\nconnect(token)',
             'token = "xxxxxxxx"\nexport HOST=db',
             'token = "Bearer YOUR_API_KEY"',
+            '{\n  "api_key": "YOUR_API_KEY",\n  "region": "tw"\n}',
+            'api_key: "YOUR_API_KEY",\nregion: "tw",',
+            "{\n    'api_key': 'YOUR_API_KEY',\n    'region': 'tw',\n}",
+            'DB_PASSWORD="xxxxxxxx"\nDB_HOST=db',
+            '$env:API_KEY = "YOUR_API_KEY"\n$env:HOST = "db"',
             'password = "xxxxxxxx"\r\nhost = "db"\r\n',
             'PASSWORD="xxxxxxxx"\n\n# Database\n# host\nHOST="db"',
             '- password: "xxxxxxxx"\n- name: web',
@@ -476,7 +620,6 @@ class AskTests(unittest.TestCase):
             'if test:\n    password = "xxxxxxxx"\nelse:\n    password = read()',
             'password = "xxxxxxxx"\n\n@app.get("/")',
             '$password = "xxxxxxxx"\n$user = "web"',
-            '<input password="xxxxxxxx"\n  name="login"/>',
             'const password = "xxxxxxxx"\n// done',
             'password = "xxxxxxxx"\n接著執行測試',
         )
@@ -562,6 +705,20 @@ class AskTests(unittest.TestCase):
                 'login(password="xxxxxxxx"\n  #' + "a" * 201 + '\n  "TeaF0rest!85")',
                 'login(password="xxxxxxxx"\n  if test else "TeaF0rest!85")',
                 'login(password="xxxxxxxx"\n  if (test) else "TeaF0rest!85")',
+                'password="xxxxxxxx",]TeaF0rest!85',
+                "password=\"xxxxxxxx\"}'!TeaF0rest!85'",
+                'mysql --password="xxxxxxxx">TeaF0rest!85',
+                'mysql --password="xxxxxxxx"` TeaF0rest!85',
+                '[db]\npassword="xxxxxxxx";TeaF0rest!85',
+                '[db]\npassword="xxxxxxxx"\n  key=TeaF0rest!85',
+                '[db]\npassword="xxxxxxxx",\n  TeaF0rest!85',
+                '$password="xxxxxxxx",\n"TeaF0rest!85"',
+                'login(\npassword="xxxxxxxx"\n[i][i]+"TeaF0rest!85")',
+                'login(\npassword="xxxxxxxx"\n[i]\n[i]\n+"TeaF0rest!85")',
+                'password="xxxxxxxx "TeaF0rest!85',
+                'curl -H "api-key":"xxxxxxxx","TeaF0rest!85"',
+                json.dumps({"code": "login(password='xxxxxxxx' 'TeaF0rest!85')"}),
+                json.dumps({"code": 'login(password="xxxxxxxx" "TeaF0rest!85")'}).replace('\\"', "'"),
                 "password: 'your-token-here''S3crEt99!'",
                 "PASSWORD='********'Raven7!",
                 'password = "********" or "TeaF0rest!85"')):
