@@ -94,7 +94,7 @@ MAX_PLACEHOLDERS = 500
 # unquoted assignment or an HTTP example a reason to deny an entire file.
 WIRE_VALUE = re.compile(
     r"(?P<label>\b(?:authorization[ \t]*:[ \t]*bearer[ \t]+|aws_secret_access_key[ \t]*=[ \t]*))"
-    r"(?P<value>[A-Za-z0-9._~+/=-]{8,})(?=$|[\s,;\"'])", re.I
+    r"(?P<value>[A-Za-z0-9._~+/=*-]{8,})(?=$|[\s,;\"'])", re.I
 )
 
 
@@ -239,6 +239,10 @@ def off_marker(folder, key):
     return folder.with_name(f"{folder.name}.{key}.off")
 
 
+def off_markers(folder):
+    return tuple(sorted(path.name for path in STATE.glob(f"{folder.name}.*.off")))
+
+
 def activation(folder):
     """Return whether duo is on, and a value that changes whenever it is turned on or off.
 
@@ -246,16 +250,16 @@ def activation(folder):
     leaves a marker named after that number, so it can never affect a newer activation.
     """
     # Read the markers first, so that a change while this runs still shows up later.
-    markers = tuple(sorted(path.name for path in STATE.glob(f"{folder.name}.*.off")))
+    markers = off_markers(folder)
     numbers = []
     for path in reversed(places(folder)):  # an old marker is only deleted once its folder exists
         try:
-            # A folder made from an old marker can also be turned off by that marker's number.
-            numbers = [path.stat().st_ino, *(old.stem for old in folder.glob("*.old"))]
+            # A folder made from an old marker keeps that marker's number, see migrate().
+            numbers = [str(path.stat().st_ino), *(old.stem for old in folder.glob("*.old"))]
         except OSError:
             continue
     if numbers and not any(off_marker(folder, number).exists() for number in numbers):
-        return True, numbers[0]
+        return True, numbers[-1]
     return False, markers
 
 
@@ -263,11 +267,10 @@ def initialize(folder, *, create):
     if linked(folder) or linked(folder / "work"):
         raise ValueError("unsafe state path")
     if create:
-        if not activation(folder)[0]:
-            remove_session(folder)
-            if folder.exists():
-                raise OSError("files from the previous activation are still in use")
-        folder.mkdir(parents=True, exist_ok=True)
+        remove_session(folder)
+        if folder.exists():
+            raise OSError("files from the previous activation are still in use")
+        folder.mkdir()
     (folder / "work").mkdir(exist_ok=True)
     for name in STATE_FILES:
         path = folder / name
@@ -358,12 +361,13 @@ def migrate():
         if not is_session(old.name) or linked(old) or not old.is_file():
             continue
         try:
-            key = old.stat().st_ino
-            current = not off_marker(folder, key).exists()  # or only left because it was in use
+            number = old.stat().st_ino
+            # Convert it only once. It can still be here later because another program has it open.
+            if not folder.exists() and not off_marker(folder, number).exists():
+                folder.mkdir()
+                (folder / f"{number}.old").touch()
+                initialize(folder, create=False)
             if activation(folder)[0]:
-                initialize(folder, create=True)
-                if current:
-                    (folder / f"{key}.old").touch()
                 old.unlink()
             else:
                 remove_session(folder, tries=1)
@@ -793,7 +797,10 @@ def main():
     if linked(STATE) or linked(STATE.parent):
         raise ValueError("unsafe state root")
     # Read first. A command never writes to, sends from or deletes a newer activation.
+    markers = off_markers(folder)
     bound = activation(folder)
+    if off_markers(folder) != markers:
+        bound = False, markers  # turned off while this was reading, so it matches nothing later
     if args.action == "hook":
         return hook(event, folder, bound)
     if args.action == "off":

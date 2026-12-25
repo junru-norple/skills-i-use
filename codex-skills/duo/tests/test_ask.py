@@ -414,6 +414,30 @@ class AskTests(unittest.TestCase):
                     self.assertEqual((self.work / "draft.txt").read_text(encoding="utf-8"), "新稿")
                     self.assertFalse(self.capture.exists())
 
+    def test_commands_stop_when_duo_is_reopened_while_they_read_the_state(self):
+        for name, command in self.commands().items():
+            for before in ("on", "off", "old marker"):
+                self.off()
+                if before != "off":
+                    self.submit("$duo 任務")
+                if before == "old marker":
+                    self.old_marker()
+                real, held = self.duo.activation, [self.off, self.reopen]
+
+                def activation(folder):
+                    changes = held[:]
+                    held.clear()
+                    for change in changes:
+                        change()
+                    return real(folder)
+
+                with self.subTest(command=name, before=before), patch.object(self.duo, "activation", activation):
+                    command()
+                    self.assertEqual([json.loads(line)["prompt"] for line in (self.folder / "messages.jsonl")
+                                      .read_text(encoding="utf-8").splitlines()], ["$duo 新原話"])
+                    self.assertEqual((self.work / "draft.txt").read_text(encoding="utf-8"), "新稿")
+                    self.assertFalse(self.capture.exists())
+
     def test_late_commands_never_turn_duo_on_again(self):
         for name, command in self.commands().items():
             for before, changes in (("on", [self.off]), ("off", [self.off]), ("off", [self.reopen, self.off])):
@@ -498,6 +522,31 @@ class AskTests(unittest.TestCase):
             busy.close()
         self.assertFalse(self.call("status", "")["active"])
         self.assertFalse(marker.exists() or self.folder.exists())
+
+    def test_an_old_marker_that_cannot_be_deleted_never_turns_duo_on_again(self):
+        real, marker = self.duo.initialize, self.old_marker()
+        with marker.open("w"):
+            self.off()
+            self.reopen()
+            number = self.duo.activation(self.folder)[1]
+
+            def initialize(folder, *, create):  # turned off after the checks, just before this
+                self.duo.off_marker(folder, number).touch()
+                real(folder, create=create)
+
+            with patch.object(self.duo, "initialize", initialize):
+                self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
+            self.assertFalse(self.capture.exists())
+            self.assertFalse(self.call("status", "")["active"])
+            self.assertFalse(self.folder.exists())
+
+    def test_waiting_commands_still_work_after_an_old_marker_is_converted(self):
+        self.old_marker()
+        self.late(self.commands()["message"], lambda: self.call("status", ""))
+        self.assertIn("舊原話", (self.folder / "messages.jsonl").read_text(encoding="utf-8"))
+        self.old_marker()
+        self.late(self.commands()["ask"], lambda: self.call("status", ""))
+        self.assertTrue(self.capture.exists())
 
     def test_turning_off_while_an_old_marker_is_converted(self):
         real = self.duo.initialize
