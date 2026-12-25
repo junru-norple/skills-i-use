@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -181,6 +182,22 @@ class ThreadStateTests(unittest.TestCase):
         self.assertFalse(legacy.exists())
         self.assertTrue(self.cli("status")["active"])
         self.assertEqual(self.prompts(), ["舊對話的新任務"])
+
+    def test_the_first_command_of_any_kind_converts_all_old_markers(self):
+        legacy = self.home / ".codex" / "duo" / "active"
+        for command in ("status", "off", "ask"):
+            with self.subTest(command=command):
+                legacy.mkdir(parents=True)
+                other = str(uuid4())
+                for thread in (self.thread, other):
+                    (legacy / thread).touch()
+                shutil.rmtree(self.state.parent, ignore_errors=True)
+                if command == "ask":  # without a login, so that nothing is sent
+                    self.submit("只轉換")
+                else:
+                    self.assertEqual(self.cli(command)["active"], command == "status")
+                self.assertTrue((self.state.parent / other / "work").is_dir())
+                self.assertFalse(legacy.exists())
 
     def test_no_private_mode_or_transcript_reader(self):
         for path in (SCRIPT, SKILL / "SKILL.md", SKILL / "references" / "setup.md"):

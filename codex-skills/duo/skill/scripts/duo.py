@@ -238,7 +238,8 @@ def remove_session(folder, tries=10):
             and folder.resolve().parent == STATE.resolve()):
         return
     for path in places(folder):
-        if path.exists():
+        # A folder without duo's log was never on. A marker would look like duo was turned off again.
+        if path.exists() and (path != folder or (folder / STATE_FILES[0]).exists()):
             off_marker(folder, path.stat().st_ino).touch()
     for name in names(folder):  # the number that a converted folder goes by, see migrate()
         if name.endswith(".old"):
@@ -287,6 +288,7 @@ def turn_off(folder, bound):
         finished = True
     except OSError:
         pass
+    cleanup(folder)  # before the last look at the state, because this can take a while
     try:
         active = activation(folder)[0]
     except OSError:
@@ -333,6 +335,7 @@ def migrate(folder):
             old.unlink()
         else:
             remove_session(folder, tries=1)
+        LEGACY.rmdir()  # only works once it is empty
     except (OSError, ValueError):
         pass  # the next run tries again
 
@@ -346,7 +349,10 @@ def cleanup(current):
         return folder.is_dir() and (not active_number(folder) or stale(folder, cutoff))
 
     try:
-        old = [] if legacy_linked() or not LEGACY.is_dir() else list(LEGACY.iterdir())
+        legacy = LEGACY.is_dir() and not legacy_linked()
+        old = list(LEGACY.iterdir()) if legacy else []
+        if old:
+            STATE.mkdir(parents=True, exist_ok=True)
         for folder in (*(STATE / path.name.lower() for path in old), *STATE.iterdir()):
             try:
                 if not is_session(folder.name) or folder == current or linked(folder):
@@ -358,7 +364,7 @@ def cleanup(current):
                             remove_session(folder, tries=1)
             except (OSError, ValueError):
                 continue  # in use, so the next run tries again
-        if old:
+        if legacy:
             LEGACY.rmdir()
     except OSError:
         pass  # never used here, or unrecognized files, which stay untouched
@@ -409,6 +415,7 @@ def hook(event, folder, bound):
                     tidy(folder)
         except OSError:
             pass  # nothing to record, so the next run can tidy up
+        cleanup(folder)
         return
     else:
         masked = redact(prompt)
@@ -420,6 +427,7 @@ def hook(event, folder, bound):
             initialize(folder, create=not bound[0])
             (folder / "cwd.txt").write_text(event.get("cwd") or "", encoding="utf-8")
             append_record(folder / "messages.jsonl", prompt=masked)
+        cleanup(folder)  # after recording, because Codex stops a hook that takes more than 5 seconds
         message = (
             f"本對話已啟用雙重 AI協作。依 {SKILL} 執行，保留其他 Skill 與確認流程。"
             "若使用者要求關閉，先執行 off，勿呼叫 Claude。每項實質任務都先 ask 取得獨立提案，"
@@ -783,10 +791,10 @@ def main():
         if args.action == "off":
             return {"active": None, "notice": UNCONFIRMED}
         raise
-    if args.action in ("hook", "off"):
-        result = hook(event, folder, bound) if args.action == "hook" else turn_off(folder, bound)
-        cleanup(folder)  # last, because Codex stops a hook that takes more than 5 seconds
-        return result
+    if args.action == "hook":
+        return hook(event, folder, bound)
+    if args.action == "off":
+        return turn_off(folder, bound)
     inactive = solo("本對話未啟用") if args.action == "ask" else {"active": False}
     if args.action != "on" and not is_known():
         return inactive

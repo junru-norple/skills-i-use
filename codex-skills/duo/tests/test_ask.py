@@ -80,8 +80,8 @@ class AskTests(unittest.TestCase):
             return self.duo.main()
 
     def submit(self, prompt, cwd=None):
-        self.call("hook", json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": prompt,
-                                      "session_id": self.thread, "cwd": str(cwd or self.project)}))
+        return self.call("hook", json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": prompt,
+                                             "session_id": self.thread, "cwd": str(cwd or self.project)}))
 
     def ask(self, brief="獨立提案", *options):
         result = self.call("ask", brief, *options)
@@ -382,10 +382,10 @@ class AskTests(unittest.TestCase):
         """Run a command that is held up, before it gets the lock, while other commands finish."""
         real, held = self.duo.locked, [changes]
 
-        def locked(*args):
+        def locked(*args, **options):
             for change in held.pop() if held else ():
                 change()
-            return real(*args)
+            return real(*args, **options)
 
         with patch.object(self.duo, "locked", locked):
             command()
@@ -510,6 +510,31 @@ class AskTests(unittest.TestCase):
         with patch.object(self.duo, "cleanup", stopped), self.assertRaises(KeyboardInterrupt):
             self.submit("先記錄")
         self.assertIn("先記錄", (self.folder / "messages.jsonl").read_text(encoding="utf-8"))
+
+    def test_turning_off_reports_the_state_after_tidying_up(self):
+        for command in ("off", "off hook"):
+            self.submit("$duo 任務")
+            changes = [lambda: self.submit("$duo 重開")]
+            with self.subTest(command=command), patch.object(
+                    self.duo, "cleanup", lambda folder: changes and changes.pop()()):
+                result = self.call("off", "") if command == "off" else self.submit("$duo off")
+            self.assertIn(self.duo.STILL_ON, json.dumps(result, ensure_ascii=False))
+            self.assertNotIn("已關閉", json.dumps(result, ensure_ascii=False))
+            self.assertTrue(self.duo.activation(self.folder)[0])
+
+    def test_removing_a_file_saved_after_turning_off_does_not_stop_duo_from_starting(self):
+        def another_conversation():
+            with patch.dict(os.environ, CODEX_THREAD_ID=str(uuid4())):
+                self.call("status", "")
+            self.assertFalse(self.work.exists())
+
+        for command in ("on", "start"):
+            with self.subTest(command=command):
+                self.off()
+                self.work.mkdir(parents=True)
+                (self.work / "late.txt").write_text("舊稿", encoding="utf-8")
+                self.late(self.commands()[command], another_conversation)
+                self.assertIn("舊原話", (self.folder / "messages.jsonl").read_text(encoding="utf-8"))
 
     def test_a_file_saved_in_work_after_turning_off_does_not_turn_duo_on(self):
         for command in ("message", "status", "ask", "start"):
