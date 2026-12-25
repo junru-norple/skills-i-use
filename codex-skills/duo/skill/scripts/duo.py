@@ -41,7 +41,7 @@ PEM = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PR
 SECRET = re.compile(
     # A JWT is tried once per run of token characters, so long text cannot stall the scan.
     r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]++\.[A-Za-z0-9_-]++\.[A-Za-z0-9_-])"
-    r"[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"
+    r"[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]+){2,}"
     r"|(?<![a-zA-Z0-9])(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|glpat-|hf_|sk_live_|rk_live_|sk_test_)"
     r"[A-Za-z0-9_-]{16,}"
     r"|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}"
@@ -66,19 +66,28 @@ PLACEHOLDER = re.compile(
     r"|x+|\*+", re.I
 )
 # What proves that a placeholder is the entire value: a closing mark, the end of the
-# text, or a next line that starts something else, after at most 20 blank or comment
-# lines. Everything unlisted counts as text joined to the placeholder, such as
+# text, or a next line that clearly starts something else, after at most 20 blank or
+# comment lines. Everything unlisted counts as text joined to the placeholder, such as
 # "xxxxxxxx" + "real", f"real" on the next line or "xxxxxxxx"#real in a shell.
 # The length limits keep a crafted line from stalling the scan.
 SPACE = r"[ \t]{0,200}+"
-COMMENT = r"(?:#|//)[^\r\n]{0,200}+"
+COMMENT = r"(?:(?:#|//)[^\r\n\v\f\x1c-\x1e\x85\u2028\u2029]{0,200}+(?=\r?\n|\Z))?+"
+NEXT_LINE = (
+    r"(?:\Z|[)\]},;]|```|</?[A-Za-z]|@[A-Za-z]|[\u3400-\u9fff]"
+    # [section], unless an operator follows it
+    r"|\[{1,2}[A-Za-z][\w. -]{0,100}\]{1,2}" + SPACE + COMMENT + r"(?=\s{0,200}+(?:\Z|[\w\[#;]))"
+    # name = value, name: value
+    r"|(?:-[ \t]+)?(?:(?:export|const|let|var|set|local|static|public|private)[ \t]+){0,3}"
+    r"\$?[A-Za-z_][\w.-]{0,100}+[ \t]{0,20}+(?:=(?!=)|:)"
+    r"|(?:async|def|class|import|from|return|with|try|raise|assert|function|func|fn|echo|end)\b"
+    r"|(?!(?:or|and|if|in|is|not|else|unless)\b)[A-Za-z_][\w.]{0,100}+\()"
+)
 VALUE_END = re.compile(
-    SPACE + r"(?:[;)>]|/>|`(?![A-Za-z0-9])|[\]}](?=\Z|[\s,;)\]}>`]|[\"'](?!\w))"
-    r"|,(?=\Z|[\s)\]}]|[\"']?[\w.-]+[\"']?[ \t]*[:=])"
-    r"|(?:(?<=[ \t])" + COMMENT + r")?+(?:\Z|\r?\n"
-    r"(?:" + SPACE + r"(?:" + COMMENT + r")?+\r?\n){0,20}+" + SPACE + r"(?:" + COMMENT + r")?+"
-    r"(?:\Z|[)\]{},;]|```|</?\w|\[+\w|(?:-[ \t]+)?[@$]?"
-    r"(?!(?:(?:or|and|else)[ \t]+)?\w{0,3}[\"'])\w)))"
+    SPACE + r"(?:[;)>]|/>|,(?=[\s)\]}]|\Z)|[\]}](?=\Z|[\s,;)\]}>`]|[\"'](?!\w))"
+    # the end of inline code in Markdown, not a PowerShell line continuation
+    r"|`(?=[.,;:!?)]{1,3}(?:\s|\Z)|[ \t]{0,3}(?:[\u3000-\u303f\u3400-\u9fff\uff00-\uffef]|(?<=[ \t])[A-Za-z(]))"
+    r"|(?:(?<=[ \t])" + COMMENT + r")?+(?:\Z|\r?\n(?:" + SPACE + COMMENT + r"\r?\n){0,20}+"
+    + SPACE + COMMENT + NEXT_LINE + r"))"
 )
 # Preserve masking for explicit wire credentials without making a generic
 # unquoted assignment or an HTTP example a reason to deny an entire file.
@@ -101,9 +110,12 @@ def looks_secret(value, *, require_bearer=False, password=False, whole=True):
 
 
 def secret_field(match, placeholders=True):
+    text, end = match.string, match.end()
+    # {"token":"xxxxxxxx","user":...} on one line. JSON cannot join strings.
+    compact = text.startswith((',"', ",'"), end) and re.search(r"[\"'][ \t]*:[ \t]*\Z", match["label"])
     return looks_secret(match["literal"][1:-1], require_bearer=bool(match["auth"]),
                         password=bool(match["password"]),
-                        whole=placeholders and bool(VALUE_END.match(match.string, match.end())))
+                        whole=placeholders and bool(compact or VALUE_END.match(text, end)))
 
 
 def contains_secret(text):
@@ -120,11 +132,14 @@ def redact(text, *, placeholders=True):
         return match["label"] + literal[0] + MASK + literal[0]
 
     def replace_wire(match):
-        return match["label"] + MASK if looks_secret(match["value"]) else match[0]
+        joined = re.compile(r"[\"'][^\s,;)}\]\\]").match(match.string, match.end())
+        whole = placeholders and not joined
+        return match["label"] + MASK if looks_secret(match["value"], whole=whole) else match[0]
 
     text = QUOTED_FIELD.sub(replace_field, text)
     text = WIRE_VALUE.sub(replace_wire, text)
-    return SECRET.sub(MASK, PEM.sub(MASK, text))
+    # Twice, because masking one key can reveal the start of another joined to it.
+    return SECRET.sub(MASK, SECRET.sub(MASK, PEM.sub(MASK, text)))
 
 
 def linked(path):
@@ -138,10 +153,34 @@ def is_session(name):
         return False
 
 
-def initialize(folder):
+def closed(folder):
+    """Present from the moment duo is turned off until the folder is really gone."""
+    return folder.with_name(folder.name + ".closed")
+
+
+def read_session(folder):
+    """This activation's identifier, "" for a folder from an older version, None when off."""
+    if closed(folder).exists():
+        return None
+    try:
+        return (folder / SESSION_FILE).read_text(encoding="ascii")
+    except FileNotFoundError:
+        return "" if folder.is_dir() else None
+
+
+def initialize(folder, *, create):
     if linked(folder) or linked(folder / "work"):
         raise ValueError("unsafe state path")
-    (folder / "work").mkdir(parents=True, exist_ok=True)
+    if create:
+        if closed(folder).exists():
+            remove_session(folder)
+            if any((folder / name).exists() for name in STATE_FILES):
+                raise OSError("files from the previous activation are still in use")
+            closed(folder).unlink(missing_ok=True)
+        folder.mkdir(parents=True, exist_ok=True)
+    elif read_session(folder) is None:
+        raise FileNotFoundError("duo was turned off")
+    (folder / "work").mkdir(exist_ok=True)
     for name in STATE_FILES:
         path = folder / name
         if linked(path) or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
@@ -157,11 +196,21 @@ def initialize(folder):
                 path.touch()
 
 
-def remove_session(folder):
+def remove_session(folder, tries=5):
+    """Turn duo off first, then delete. Windows cannot delete files that are still in use."""
     # Only direct UUID children of our own state directory can be removed.
-    if (folder.parent == STATE and is_session(folder.name) and not linked(folder)
-            and folder.is_dir() and folder.resolve().parent == STATE.resolve()):
-        shutil.rmtree(folder)
+    if not (folder.parent == STATE and is_session(folder.name) and not linked(folder)
+            and not linked(closed(folder)) and folder.is_dir()
+            and folder.resolve().parent == STATE.resolve()):
+        return
+    closed(folder).touch()
+    for attempt in range(tries):
+        if attempt:
+            time.sleep(.1)
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            closed(folder).unlink(missing_ok=True)
+            return
 
 
 def stale(folder, cutoff):
@@ -181,7 +230,7 @@ def migrate():
     for old in LEGACY.iterdir():
         if is_session(old.name) and not linked(old) and old.is_file():
             try:
-                initialize(STATE / old.name.lower())
+                initialize(STATE / old.name.lower(), create=True)
                 old.unlink(missing_ok=True)
             except (OSError, ValueError):
                 continue
@@ -196,9 +245,13 @@ def cleanup(current):
         return
     cutoff = time.time() - 7 * 86400
     for folder in STATE.iterdir():
-        if folder == current or not is_session(folder.name):
-            continue
         try:
+            if folder.suffix == ".closed" and is_session(folder.stem):
+                remove_session(folder.with_suffix(""), tries=1)
+                if not folder.with_suffix("").exists():
+                    folder.unlink(missing_ok=True)
+            if folder == current or not is_session(folder.name):
+                continue
             if not linked(folder) and folder.is_dir() and stale(folder, cutoff):
                 remove_session(folder)
         except OSError:
@@ -230,10 +283,8 @@ def append_record(path, *, expected_session=None, **values):
     row = {key: redact(value) for key, value in values.items()}
     with path.open("a", encoding="utf-8") as log:
         # Open the log before checking, so a later off/on cannot redirect the write.
-        if expected_session is not None:
-            current = (path.parent / SESSION_FILE).read_text(encoding="ascii")
-            if not current or current != expected_session:
-                return
+        if expected_session is not None and not same_session(path.parent, expected_session):
+            return
         log.write(json.dumps(row, ensure_ascii=False) + "\n")
     os.utime(path.parent)
 
@@ -245,8 +296,10 @@ def hook(event, folder):
     if OFF.fullmatch(command):
         remove_session(folder)
         message = "雙重 AI協作已關閉。請簡短確認，勿呼叫 Claude。"
-    elif folder.is_dir() or START.match(command):
-        initialize(folder)
+        if folder.is_dir():
+            message += LEFTOVER
+    elif read_session(folder) is not None or START.match(command):
+        initialize(folder, create=bool(START.match(command)))
         (folder / "cwd.txt").write_text(event.get("cwd") or "", encoding="utf-8")
         append_record(folder / "messages.jsonl", prompt=prompt)
         message = (
@@ -431,13 +484,11 @@ def failed(exc):
 
 
 CLOSED = "duo 已關閉或重開，未傳送"
+LEFTOVER = "部分檔案還在使用中，暫時刪不掉。之後不會再記錄或送出，下次執行 duo 時會自動清除。"
 
 
 def same_session(folder, session_id):
-    try:
-        return (folder / SESSION_FILE).read_text(encoding="ascii") == session_id
-    except FileNotFoundError:
-        return False
+    return bool(session_id) and read_session(folder) == session_id
 
 
 def update_claude():
@@ -549,6 +600,8 @@ def main():
     folder = STATE / str(UUID(thread))
     if linked(STATE) or linked(STATE.parent):
         raise ValueError("unsafe state root")
+    # Read first, so that everything below belongs to this activation or is not sent.
+    bound = read_session(folder)
     migrate()
     if args.action == "hook":
         output = hook(event, folder)
@@ -557,14 +610,20 @@ def main():
     if args.action == "off":
         remove_session(folder)
         cleanup(folder)
-        return {"active": folder.is_dir()}
+        return {"active": False, **({"notice": LEFTOVER} if folder.is_dir() else {})}
     cleanup(folder)
-    if args.action != "on" and not folder.is_dir():
-        return solo("本對話未啟用") if args.action == "ask" else {"active": False}
+    if args.action == "ask" and bound is None:
+        return solo("本對話未啟用")
+    if args.action == "status" and read_session(folder) is None:
+        return {"active": False}
 
-    initialize(folder)
-    # Read first, so that everything below belongs to this activation or is not sent.
-    session_id = (folder / SESSION_FILE).read_text(encoding="ascii")
+    try:
+        initialize(folder, create=args.action == "on")
+    except FileNotFoundError:
+        return solo(CLOSED) if args.action == "ask" else {"active": False}
+    session_id = read_session(folder)
+    if args.action == "ask" and (not session_id or bound and bound != session_id):
+        return solo(CLOSED)
     cwd = folder / "cwd.txt"
     messages = folder / "messages.jsonl"
     if args.action == "on":

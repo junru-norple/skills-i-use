@@ -275,6 +275,61 @@ class AskTests(unittest.TestCase):
         result = self.call("ask", "新簡報")
         self.assertEqual((result["claude_code_update"], result["used_latest_opus"]), ("已是最新版", True))
 
+    def test_turning_off_works_while_files_are_in_use(self):
+        self.ask("舊簡報")
+        closed = self.folder.with_name(self.thread + ".closed")
+        with (self.folder / "rounds.jsonl").open() as busy:
+            self.submit("$duo off")
+            if os.name == "nt":  # other systems delete open files
+                self.assertTrue(self.folder.exists() and closed.exists())
+            self.submit("關閉後的訊息")
+            self.capture.unlink()
+            self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
+            self.assertFalse(self.call("status", "")["active"])
+            self.assertFalse((self.folder / "messages.jsonl").exists() or self.capture.exists())
+            busy.close()
+        self.assertFalse(self.call("status", "")["active"])
+        self.assertFalse(self.folder.exists() or closed.exists())
+
+    def test_reopening_while_work_is_in_use_starts_empty(self):
+        self.ask("舊簡報")
+        (self.work / "draft.txt").write_text("舊稿", encoding="utf-8")
+        # A Claude request without a project runs inside work, which Windows then cannot delete.
+        claude = subprocess.Popen([sys.executable, "-c", "input()"], cwd=self.work, stdin=subprocess.PIPE)
+        try:
+            self.submit("$duo off")
+            self.assertFalse(self.call("status", "")["active"])
+            self.submit("$duo 新原話")
+            self.assertTrue(self.call("status", "")["active"])
+            request = self.ask("新簡報")["input"]
+        finally:
+            claude.communicate(b"\n")
+        self.assertNotIn("舊簡報", request)
+        self.assertNotIn("暗號青梅", request)
+        self.assertEqual(list(self.work.iterdir()), [])
+
+    def test_ask_that_started_before_shutdown_never_reopens_or_joins_a_new_session(self):
+        def reopen():
+            self.submit("$duo off")
+            self.submit("$duo 新原話")
+
+        for name in ("migrate", "cleanup", "initialize"):
+            for change in (lambda: self.submit("$duo off"), reopen):
+                self.submit("$duo 任務")
+                real, pending = getattr(self.duo, name), [change]
+
+                def paused(*args, **kwargs):
+                    if pending:
+                        pending.pop()()
+                    return real(*args, **kwargs)
+
+                with self.subTest(name), patch.object(self.duo, name, paused):
+                    self.assertEqual(self.call("ask", "舊簡報")["mode"], "codex-only")
+                self.assertEqual(self.folder.exists(), change is reopen)
+                self.assertFalse(self.capture.exists())
+                if change is reopen:
+                    self.assertEqual((self.folder / "rounds.jsonl").read_bytes(), b"")
+
     def test_other_auth_or_inactive_never_sends(self):
         with patch.dict(os.environ, DUO_TEST_AUTH="api_key"):
             self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
@@ -367,6 +422,15 @@ class AskTests(unittest.TestCase):
         for text in (pem + jwt, pem + "eyJ12345678.a." + TOKEN, pem + TOKEN):
             self.assertEqual(self.duo.redact(text), "[已遮蔽][已遮蔽]")
         self.assertNotIn("abc", self.duo.redact(jwt + pem))
+        self.assertEqual(self.duo.redact("AKIA" + "A" * 16 + TOKEN), "[已遮蔽][已遮蔽]")
+        self.assertEqual(self.duo.redact(TOKEN + "eyJ12345678.a.eyJ12345678.p.s"), "[已遮蔽]")
+
+    def test_wire_credentials_joined_to_a_placeholder_are_masked(self):
+        label = "AWS_SECRET_ACCESS_KEY="
+        self.assertEqual(self.duo.redact(label + "xxxxxxxx'TeaF0rest!85'"), label + "[已遮蔽]'TeaF0rest!85'")
+        header = 'curl -H "Authorization: Bearer YOUR_API_KEY" https://example.com'
+        self.assertEqual(self.duo.redact(header), header)
+        self.assertNotIn("YOUR_API_KEY", self.duo.redact(header, placeholders=False))
 
     def test_code_and_placeholders_are_neither_blocked_nor_masked(self):
         examples = (
@@ -398,7 +462,11 @@ class AskTests(unittest.TestCase):
             '使用 `token = "your-token-here"` 測試',
             '{"token":"xxxxxxxx","user":"web"}',
             '[{"token":"xxxxxxxx"},{"token":"xxxxxxxx"}]',
-            '{user:"web",token:"xxxxxxxx",port:1}',
+            '{"token":"xxxxxxxx","$schema":1}',
+            'token = "xxxxxxxx"\n\n[[server]]  # note\nport = 1',
+            'token = "xxxxxxxx"\n\nimport os',
+            'token = "xxxxxxxx"\nconnect(token)',
+            'token = "xxxxxxxx"\nexport HOST=db',
             'token = "Bearer YOUR_API_KEY"',
             'password = "xxxxxxxx"\r\nhost = "db"\r\n',
             'PASSWORD="xxxxxxxx"\n\n# Database\n# host\nHOST="db"',
@@ -417,7 +485,7 @@ class AskTests(unittest.TestCase):
                 self.assertEqual(self.duo.redact(example), example)
                 (self.project / f"code{i}.txt").write_bytes(example.encode("utf-8"))
         self.assertEqual(self.duo.scan([self.project]), ([], []))
-        self.submit("\n".join(examples))
+        self.submit("\n```\n".join(examples))
         request = self.ask()
         sent = request["input"].replace("\r\n", "\n")
         for example in examples:
@@ -485,6 +553,15 @@ class AskTests(unittest.TestCase):
                 'PASSWORD="xxxxxxxx"}TeaF0rest!85',
                 'password = "xxxxxxxx" #' + "a" * 300 + '\n    "TeaF0rest!85"',
                 ' login(password="xxxxxxxx"\n-  )\n+  "TeaF0rest!85")',
+                'password="xxxxxxxx",x=TeaF0rest!85',
+                'password="xxxxxxxx",x:TeaF0rest!85',
+                '$password="xxxxxxxx"`\n  +"TeaF0rest!85"',
+                'login(password="xxxxxxxx"\n  [0:]+"TeaF0rest!85")',
+                'login(password="xxxxxxxx"\n  [x]\n\n  +"TeaF0rest!85")',
+                'login(password="xxxxxxxx" // x\u2028  +"TeaF0rest!85")',
+                'login(password="xxxxxxxx"\n  #' + "a" * 201 + '\n  "TeaF0rest!85")',
+                'login(password="xxxxxxxx"\n  if test else "TeaF0rest!85")',
+                'login(password="xxxxxxxx"\n  if (test) else "TeaF0rest!85")',
                 "password: 'your-token-here''S3crEt99!'",
                 "PASSWORD='********'Raven7!",
                 'password = "********" or "TeaF0rest!85"')):

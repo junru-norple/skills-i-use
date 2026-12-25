@@ -38,5 +38,5 @@ $command = '"{0}" -I -X utf8 "{1}" hook' -f $py,$script
 - `$duo status` 可查本對話的 `project` 和 `work`。Hook 在每則訊息更新工作目錄，家目錄、家目錄的上層、桌面、磁碟根目錄及 duo 紀錄目錄不作為專案。手動覆寫使用 `ask --project "專案絕對路徑"`。
 - 第一次執行會把 `%USERPROFILE%\.codex\duo\active\<對話ID>` 的舊標記轉換到 `%USERPROFILE%\.duo\<對話ID>\`，保持啟用。新目錄含 `cwd.txt`、`session_id.txt`、`update-<代號>.txt`、`messages.jsonl`、`rounds.jsonl` 及 `work\`。在這個目錄內，Claude 只可直接讀取 `work\`。腳本遮蔽金鑰後附上原話與先前回合。無專案時 Claude 從 work 啟動，Codex 先把每版成品存進 work。`.codex` 仍禁止讀取。
 - `session_id.txt` 保存本次啟用的隨機代號。舊版對話會自動補建此檔並保留既有紀錄。關閉再開會換新代號，`ask` 只在代號仍相符時送出內容和寫入回覆。`update-<代號>.txt` 記錄本次啟用的更新檢查結果，檔名使用同一個代號。同時有多個 `ask` 時，只有第一個會檢查更新。
-- 遮蔽與有上限的掃描可能漏掉機密。開啟前請確認目前資料夾與後續訊息都能交給 Claude。需要保留的成品請另存，再傳「關閉雙重 AI協作」或 `$duo off`。確認本對話資料夾已刪除，下一項任務不再呼叫 Claude。腳本每次執行會清理其他超過 7 天未變動的對話。
+- 遮蔽與有上限的掃描可能漏掉機密。開啟前請確認目前資料夾與後續訊息都能交給 Claude。需要保留的成品請另存，再傳「關閉雙重 AI協作」或 `$duo off`。確認本對話資料夾已刪除，下一項任務不再呼叫 Claude。若 `off` 回報 `notice`，代表檔案仍在使用中，`%USERPROFILE%\.duo\<對話ID>.closed` 會讓 duo 保持關閉，資料夾在下次執行時清除。腳本每次執行會清理其他超過 7 天未變動的對話。
 - 若要移除，先在啟用的對話中關閉協作。顯示 Hook 移除內容並獲同意後，只移除 duo 的命令，再移除技能。
