@@ -462,6 +462,23 @@ class AskTests(unittest.TestCase):
                     self.assertEqual((self.work / "draft.txt").read_text(encoding="utf-8"), "新稿")
                     self.assertFalse(self.capture.exists())
 
+    def test_masking_long_text_never_makes_another_conversation_wait(self):
+        real, seen = self.duo.redact, []
+
+        def slow(text):
+            with self.duo.locked():  # fails if this conversation holds the lock
+                seen.append(text)
+            return real(text)
+
+        with patch.object(self.duo, "redact", slow), patch.object(self.duo, "LOCK_SECONDS", 0):
+            self.submit("第二則")
+            self.ask("簡報")
+            self.off()
+            self.assertTrue(self.call("on", "重開的原話")["active"])
+        for text in ("第二則", "簡報", "重開的原話"):
+            self.assertIn(text, seen)
+        self.assertIn("重開的原話", (self.folder / "messages.jsonl").read_text(encoding="utf-8"))
+
     def test_a_late_off_does_not_lose_a_message_after_reopening(self):
         self.reopen()
         stale, real, late = self.duo.activation(self.folder), self.duo.activation, []
@@ -947,10 +964,10 @@ class AskTests(unittest.TestCase):
         for item in ("older", "暗號青梅", "舊尾端"):
             self.assertNotIn(item, prompt)
         self.duo.append_record(log, brief="最新", answer="a" * 59_900 + "保留尾端")
-        recent = self.duo.history(log, 60_000, rounds=True)
+        recent = self.duo.history(self.duo.read_log(log), 60_000, rounds=True)
         self.assertLessEqual(len(recent), 60_000)
         self.assertIn("保留尾端", recent)
-        self.assertLessEqual(len(self.duo.history(self.folder / "messages.jsonl", 30_000)), 30_000)
+        self.assertLessEqual(len(self.duo.history(self.duo.read_log(self.folder / "messages.jsonl"), 30_000)), 30_000)
 
     def test_redirected_desktop_is_excluded(self):
         with patch.object(self.duo, "desktop_path", return_value=self.project):
@@ -999,7 +1016,7 @@ class AskTests(unittest.TestCase):
     def test_giant_round_stays_bounded_and_preserves_both_openings(self):
         log = self.folder / "rounds.jsonl"
         self.duo.append_record(log, brief="brief" + "x" * 80_000, answer="answer" + "y" * 80_000)
-        result = self.duo.history(log, 60_000, rounds=True)
+        result = self.duo.history(self.duo.read_log(log), 60_000, rounds=True)
         self.assertLessEqual(len(result), 60_000)
         for item in ("brief", "answer", "省略"):
             self.assertIn(item, result)

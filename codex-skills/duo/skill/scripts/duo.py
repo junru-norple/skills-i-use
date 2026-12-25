@@ -365,10 +365,10 @@ def project_path(value):
     return path
 
 
-def append_record(path, **values):
-    row = {key: redact(value) for key, value in values.items()}
+def append_record(path, **masked):
+    """Add masked text. Mask it before taking the lock, because long text can take seconds."""
     with path.open("a", encoding="utf-8") as log:
-        log.write(json.dumps(row, ensure_ascii=False) + "\n")
+        log.write(json.dumps(masked, ensure_ascii=False) + "\n")
     os.utime(path.parent)
 
 
@@ -391,6 +391,7 @@ def hook(event, folder, bound):
             pass  # nothing to record, so the next run can tidy up
         return
     else:
+        masked = redact(prompt)
         with locked():
             if not unchanged(folder, bound):
                 return {"systemMessage": CHANGED, "hookSpecificOutput": {
@@ -398,7 +399,7 @@ def hook(event, folder, bound):
             # A command that found duo on never turns it on again after someone turned it off.
             initialize(folder, create=not bound[0])
             (folder / "cwd.txt").write_text(event.get("cwd") or "", encoding="utf-8")
-            append_record(folder / "messages.jsonl", prompt=prompt)
+            append_record(folder / "messages.jsonl", prompt=masked)
         message = (
             f"本對話已啟用雙重 AI協作。依 {SKILL} 執行，保留其他 Skill 與確認流程。"
             "若使用者要求關閉，先執行 off，勿呼叫 Claude。每項實質任務都先 ask 取得獨立提案，"
@@ -410,13 +411,19 @@ def hook(event, folder, bound):
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": message}}
 
 
-def history(path, limit, *, rounds=False):
-    # Keep recent turns intact before shortening earlier brief/answer pairs.
+def read_log(path):
     if not path.is_file():
+        return []
+    with path.open(encoding="utf-8") as log:
+        return list(log)
+
+
+def history(log, limit, *, rounds=False):
+    # Keep recent turns intact before shortening earlier brief/answer pairs.
+    if not log:
         return ""
     fields = ("brief", "answer") if rounds else ("prompt",)
-    with path.open(encoding="utf-8") as log:
-        entries = [tuple(redact(row[key]) for key in fields) for row in map(json.loads, log)]
+    entries = [tuple(redact(row[key]) for key in fields) for row in map(json.loads, log)]
 
     def render(parts):
         if rounds:
@@ -659,15 +666,14 @@ def consult(brief, project, folder, current, update):
         with locked():
             if activation(folder) != current:
                 return solo(CLOSED)
-            messages = history(folder / "messages.jsonl", MAX_MESSAGES)
-            rounds = history(folder / "rounds.jsonl", MAX_ROUNDS, rounds=True)
+            messages, rounds = read_log(folder / "messages.jsonl"), read_log(folder / "rounds.jsonl")
         sections = [
             "本輪 Codex 簡報（brief）\n" + redact(brief),
             "以下為腳本自動附件，不屬於 Codex 簡報。",
             f"專案目錄　{project or '無'}\n共享成品目錄　{work}",
             "\n".join(notices),
-            "自動附件｜使用者原話\n" + messages,
-            "自動附件｜先前回合\n" + rounds,
+            "自動附件｜使用者原話\n" + history(messages, MAX_MESSAGES),
+            "自動附件｜先前回合\n" + history(rounds, MAX_ROUNDS, rounds=True),
             git_context(project),
         ]
         request = redact("\n\n".join(part for part in sections if part)).encode("utf-8")
@@ -764,7 +770,7 @@ def main():
     inactive = solo("本對話未啟用") if args.action == "ask" else {"active": False}
     if args.action != "on" and not is_known():
         return inactive
-    prompt = "" if args.action != "on" or sys.stdin.isatty() else sys.stdin.read()
+    prompt = "" if args.action != "on" or sys.stdin.isatty() else redact(sys.stdin.read())
     with locked():
         same = unchanged(folder, bound)
         active = activation(folder)[0]
@@ -802,10 +808,11 @@ def main():
     if first or update not in UPDATED:
         result["claude_code_update"] = update
     if result["mode"] == "claude":
+        masked = {"brief": redact(brief), "answer": redact(result["answer"])}
         try:
             with locked():
                 if activation(folder) == current:
-                    append_record(folder / "rounds.jsonl", brief=brief, answer=result["answer"])
+                    append_record(folder / "rounds.jsonl", **masked)
         except OSError:
             result["notice"] = "本輪沒有寫入本機紀錄"
     if changed(folder, current):  # drops a reply that arrived just as duo was turned off
