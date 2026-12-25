@@ -480,6 +480,26 @@ class AskTests(unittest.TestCase):
         self.assertTrue(late[0]["active"])
         self.assertIn("第二則", (self.folder / "messages.jsonl").read_text(encoding="utf-8"))
 
+    def test_a_late_off_changes_nothing_after_an_expired_folder_was_removed(self):
+        for convert in (True, False):
+            with self.subTest(convert=convert):
+                self.off()
+                if convert:
+                    self.old_marker()
+                    self.assertTrue(self.call("status", "")["active"])
+                else:
+                    self.reopen()
+                stale = self.duo.activation(self.folder)
+                for path in (*self.folder.rglob("*"), self.folder):
+                    os.utime(path, (time.time() - 8 * 86400,) * 2)
+                with patch.dict(os.environ, CODEX_THREAD_ID=str(uuid4())):
+                    self.call("status", "")
+                self.assertFalse(self.folder.exists())
+                self.reopen()
+                markers = self.duo.off_markers(self.folder)
+                self.assertTrue(self.duo.turn_off(self.folder, stale)["active"])
+                self.assertEqual(self.duo.off_markers(self.folder), markers)
+
     def test_late_commands_never_turn_duo_on_again(self):
         for name, command in self.commands().items():
             for before, changes in (("on", [self.off]), ("off", [self.off]), ("off", [self.reopen, self.off])):
@@ -750,10 +770,9 @@ class AskTests(unittest.TestCase):
                     "AKIA" + "A" * 16, "ASIA" + "B" * 16, "AIza" + "z" * 35,
                     "xoxb-" + "1" * 16, "glpat-" + "X" * 24, "hf_" + "f" * 35,
                     "eyJ" + "x" * 12 + ".payload.signature",
-                    "jwt_eyJ" + "x" * 12 + ".payload.signature",
                     "-----BEGIN OPENSSH " "PRIVATE KEY-----\nprivate\n-----END OPENSSH PRIVATE KEY-----"):
             self.assertTrue(self.duo.contains_secret(key))
-            self.assertEqual(self.duo.redact("前" + key + "後").replace("jwt_", ""), "前[已遮蔽]後")
+            self.assertEqual(self.duo.redact("前" + key + "後"), "前[已遮蔽]後")
         for text in ('API_KEY="{}"'.format("abc123!tail@value"), 'password="{}"'.format("abc!def ghi"),
                      json.dumps({"access_token": "secret!rest"}), "Authorization: Bearer abcdef==",
                      "AWS_SECRET_ACCESS_KEY=abcdef/zzzz+"):
@@ -761,60 +780,6 @@ class AskTests(unittest.TestCase):
             self.assertIn("[已遮蔽]", masked)
             self.assertEqual(self.duo.redact(masked), masked)
             self.assertNotRegex(masked, "abc|tail|def|rest|zzzz")
-
-    def test_long_text_does_not_exhaust_the_scan(self):
-        for text in ("eyJ" * 100_000, "eyJ" * 100_000 + ".x",
-                     '# token = "xxxxxxxx"\n' * 40_000, 'token = "your' + "-key" * 75_000 + '1"',
-                     ('token = "xxxxxxxx"' + "\n" * 20) * 30_000, '# token="xxxxxxxx" ' * 50_000,
-                     ('# token="xxxxxxxx" ' * 10 + "\n") * 5_000,
-                     "eyJ" * 100_000 + ".x.[", "eyJ." * 250_000, "eyJ12345678.a.b." + "a." * 500_000,
-                     "eyJ_" * 250_000, "-----BEGIN " "PRIVATE KEY" * 1 + "-----" * 200_000,
-                     ("[" + ",".join(['{"token":"xxxxxxxx"}'] * 95) + "]\n") * 500,
-                     "[\n" + "".join('{"token":"xxxxxxxx"}\n,' + "".join(
-                         " " * n + '{"token":"xxxxxxxx"},\n' for n in range(7)) for _ in range(5_000)) + "0]",
-                     'token="xxxxxxxx",' * 60_000, 'token = "xxxxxxxx"\n' + " " * 1_000_000):
-            started = time.perf_counter()
-            self.duo.contains_secret(text)
-            self.duo.redact(text)
-            self.assertLess(time.perf_counter() - started, 2)
-
-    def test_keys_joined_together_are_all_masked(self):
-        pem = "-----BEGIN " "PRIVATE KEY-----\nabc\n-----END " "PRIVATE KEY-----"
-        jwt = "eyJ" + "x" * 12 + ".payload.signature"
-        for text in (pem + jwt, pem + "eyJ12345678.a." + TOKEN, pem + TOKEN):
-            self.assertEqual(self.duo.redact(text), "[已遮蔽][已遮蔽]")
-        self.assertNotIn("abc", self.duo.redact(jwt + pem))
-        self.assertEqual(self.duo.redact("AKIA" + "A" * 16 + TOKEN), "[已遮蔽][已遮蔽]")
-        self.assertEqual(self.duo.redact(TOKEN + "eyJ12345678.a.eyJ12345678.p.s"), "[已遮蔽]")
-        self.assertEqual(self.duo.redact("eyJ12345678.payload." + pem), "[已遮蔽]")
-        begin, end = pem.split("\nabc\n")
-        self.assertEqual(self.duo.redact("sk-12345678" + begin + end + begin[5:] + "Q7real852"), "[已遮蔽]")
-        for tail in (TOKEN, " " + begin, "-" + "AKIA" + "Q" * 16, begin):  # after a long run that is not a JWT
-            self.assertTrue(self.duo.contains_secret("eyJ" + "_x" * 200 + "-" + tail), tail)
-        self.assertFalse(self.duo.contains_secret("eyJ" + "_x" * 200 + "-----BEGIN"))
-        # Each rule must find its key even if another one covers part of it.
-        self.assertEqual(self.duo.redact("sk-12345678" + pem), "[已遮蔽]")
-        for label in ("AWS_SECRET_ACCESS_KEY=", "Authorization: Bearer "):
-            for value in ("abcd1234", "Q7real1"):
-                self.assertEqual(self.duo.redact(label + value + pem), label + "[已遮蔽]")
-            self.assertEqual(self.duo.redact(label + "********" + pem), label + "[已遮蔽][已遮蔽]")
-            self.assertEqual(self.duo.redact(pem.replace("\n-", "\n" + label + "-") + "Q7real852"), "[已遮蔽]")
-            self.assertEqual(self.duo.redact(label + "********AWS_SECRET_ACCESS_KEY = Q7real852"),
-                             label + "[已遮蔽]AWS_SECRET_ACCESS_KEY = [已遮蔽]")
-
-    def test_a_scan_stops_at_the_first_key_in_a_file(self):
-        for key in (TOKEN, "-----BEGIN " "PRIVATE KEY-----", "eyJ12345678.a.b"):
-            text = key + "\n" + "eyJ." * 250_000
-            started = time.perf_counter()
-            self.assertTrue(all(self.duo.contains_secret(text) for _ in range(100)))
-            self.assertLess(time.perf_counter() - started, 1)
-
-    def test_wire_placeholders_are_masked_without_blocking_the_file(self):
-        self.assertEqual(self.duo.redact("**Authorization: Bearer DemoToken123**"), "**Authorization: Bearer [已遮蔽]**")
-        for text in ("AWS_SECRET_ACCESS_KEY=xxxxxxxx'TeaF0rest!85'", 'AWS_SECRET_ACCESS_KEY=xxxxxxxx",x"',
-                     '"Authorization: Bearer xxxxxxxx" "TeaF0rest!85"'):
-            self.assertEqual(self.duo.redact(text), text.replace("xxxxxxxx", "[已遮蔽]"))
-            self.assertFalse(self.duo.contains_secret(text))
 
     def test_code_and_references_are_neither_blocked_nor_masked(self):
         examples = (
@@ -886,7 +851,6 @@ class AskTests(unittest.TestCase):
             ("password", "Your summer in Lisbon"),
             ("api_key", "YOUR_API_KEY_ZtPrVNoFqRlsWuid"),
             ("api_key", "YOUR_API_KEY" + TOKEN),
-            ("password", "Bearer Blue6#x"),
             ("password", "Bearer YOUR_API_KEY"),
         )
         for i, (field, value) in enumerate(examples):

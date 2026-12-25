@@ -43,22 +43,16 @@ UPDATED = ("已更新到最新版", "已是最新版")
 UNFINISHED = "更新檢查未完成"
 
 # These signatures are meaningful even outside a credential assignment.
-PEM = r"-----BEGIN [\w ]*PRIVATE KEY-----"
-BEGIN = re.compile("(?=(" + PEM + "))")
-END = re.compile(r"-----END [\w ]*PRIVATE KEY-----")
-# Also matches text that only starts like a JWT, to pass over it once.
-JWT = re.compile(r"eyJ(?:(?P<jwt>[A-Za-z0-9_-]{8,}+(?:\.[A-Za-z0-9_-]++){2}[A-Za-z0-9_.-]*+)|[A-Za-z0-9_-]*+)")
 SECRET = re.compile(
-    r"(?<![a-zA-Z0-9])(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|glpat-|hf_|sk_live_|rk_live_|sk_test_)"
+    r"-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PRIVATE KEY-----|\Z)"
+    r"|(?<![a-zA-Z0-9])(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|glpat-|hf_|sk_live_|rk_live_|sk_test_)"
     r"[A-Za-z0-9_-]{16,}"
     r"|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}"
+    r"|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"
 )
-# All of them at once, so that a file scan stops at the first key.
-ANY_KEY = re.compile(PEM + "|" + SECRET.pattern +
-                     r"|eyJ(?:[A-Za-z0-9_-]{8,}+\.[A-Za-z0-9_-]++\.[A-Za-z0-9_-]|(?P<long>[A-Za-z0-9_-]{256,}+))")
 QUOTED_FIELD = re.compile(
     r"(?P<label>(?:\b|_)(?:api[_-]?key|access[_-]?key(?:[_-]?id)?|"
-    r"secret(?:[_-]?access)?[_-]?key|client[_-]?secret|(?P<password>password|passwd)|token|secret|"
+    r"secret(?:[_-]?access)?[_-]?key|client[_-]?secret|password|passwd|token|secret|"
     r"(?P<auth>authorization))"
     r"""['"]?[ \t]*[:=][ \t]*)"""
     r"""(?P<literal>"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')""", re.I
@@ -73,62 +67,41 @@ REFERENCE = re.compile(
 # unquoted assignment or an HTTP example a reason to deny an entire file.
 WIRE_VALUE = re.compile(
     r"(?P<label>\b(?:authorization[ \t]*:[ \t]*bearer[ \t]+|aws_secret_access_key[ \t]*=[ \t]*))"
-    r"(?P<value>[A-Za-z0-9._~+/=-]{8,}(?=$|[\s,;\"'*])|\*{8,})", re.I
+    r"(?P<value>[A-Za-z0-9._~+/=-]{8,})(?=$|[\s,;\"'])", re.I
 )
 
 
-def secret_field(match):
-    value = match["literal"][1:-1].strip()
+def looks_secret(value, *, require_bearer=False):
+    value = value.strip()
     bearer = re.match(r"bearer[ \t]+", value, re.I)
-    if match["auth"] and not bearer:
+    if bearer:
+        value = value[bearer.end():]
+    elif require_bearer:
         return False
-    token = value[bearer.end():] if bearer else value
-    # "Bearer " can be part of a password, but not of a token.
-    return len(value if match["password"] else token) >= 8 and not REFERENCE.fullmatch(token)
+    return len(value) >= 8 and not REFERENCE.fullmatch(value)
+
+
+def secret_field(match):
+    return looks_secret(match["literal"][1:-1], require_bearer=bool(match["auth"]))
 
 
 def contains_secret(text):
-    start = 0
-    while found := ANY_KEY.search(text, start):
-        # A long run that is not a JWT is read only once more, so it cannot stall the scan.
-        if not found["long"] or SECRET.search(text, *found.span()):
-            return True
-        start = found.end() - len("-----BEGIN")
-    return any(map(secret_field, QUOTED_FIELD.finditer(text)))
-
-
-def private_keys(text):
-    """Find each BEGIN line up to the next END line, even if two lines share their dashes."""
-    covered = -1
-    for begin in BEGIN.finditer(text):
-        if begin.end(1) > covered:
-            end = END.search(text, begin.end(1))
-            covered, stop = end.span() if end else (len(text), len(text))
-            yield begin.start(), stop
-
-
-def mask(text):
-    """Mask what any rule finds. All rules read the same text, so none hides a key from another."""
-    # An END line that belongs to a wire credential does not end a private key.
-    wireless = WIRE_VALUE.sub(lambda m: m["label"] + "\0" * len(m["value"]), text)
-    spans = [*private_keys(text), *private_keys(wireless)]
-    spans += [m.span() for m in SECRET.finditer(text)] + [m.span() for m in JWT.finditer(text) if m["jwt"]]
-    spans += [m.span("value") for m in WIRE_VALUE.finditer(text) if not REFERENCE.fullmatch(m["value"])]
-    parts, end = [], 0
-    for start, stop in sorted(spans):
-        if start >= end:
-            parts += text[end:start], MASK
-        end = max(end, stop)
-    return "".join(parts) + text[end:]
+    return bool(SECRET.search(text)) or any(map(secret_field, QUOTED_FIELD.finditer(text)))
 
 
 def redact(text):
     def replace_field(match):
         literal = match["literal"]
-        return match["label"] + literal[0] + MASK + literal[0] if secret_field(match) else match[0]
+        if not secret_field(match):
+            return match[0]
+        return match["label"] + literal[0] + MASK + literal[0]
 
-    # Twice, because masking one key can reveal the start of another joined to it.
-    return mask(mask(QUOTED_FIELD.sub(replace_field, text)))
+    def replace_wire(match):
+        return match["label"] + MASK if looks_secret(match["value"]) else match[0]
+
+    text = QUOTED_FIELD.sub(replace_field, text)
+    text = WIRE_VALUE.sub(replace_wire, text)
+    return SECRET.sub(MASK, text)
 
 
 def linked(path):
@@ -255,6 +228,9 @@ def remove_session(folder, tries=10):
     for path in places(folder):
         if path.exists():
             off_marker(folder, path.stat().st_ino).touch()
+    for name in names(folder):  # the number that a converted folder goes by, see migrate()
+        if name.endswith(".old"):
+            off_marker(folder, name.removesuffix(".old")).touch()
     for attempt in range(tries):
         if attempt:
             time.sleep(.1)

@@ -23,7 +23,7 @@ $duo
 請為社區圖書館寫一則 120 字的閉館公告。週三停電，週四照常開館。請告訴讀者如何歸還書籍。
 ```
 
-輸入 `$duo status` 查詢狀態。傳送 `$duo off` 或「關閉雙重 AI協作」會立即關閉並刪除本對話的 duo 資料，**包括 work 中的所有版本**。正在等待的 Claude 回覆會中止，已經送出的內容無法收回。看到「雙重 AI協作已關閉」才算確認，否則請用 `$duo status` 再查一次。需要保留的成品請先另存。
+輸入 `$duo status` 查詢狀態。傳送 `$duo off` 或「關閉雙重 AI協作」會立即關閉並刪除本對話的 duo 資料，**包括 work 中的所有版本**。正在等待的 Claude 回覆會中止，已經送出的內容無法收回。看到「雙重 AI協作已關閉」才算確認，否則請用 `$duo status` 再查一次。若同時提示部分檔案還在使用中，代表已停止記錄和送出，但檔案還沒刪完，之後每次執行都會再清除。需要保留的成品請先另存。
 
 ### Claude 看得到什麼
 
@@ -32,9 +32,9 @@ $duo
 - **Git 變更**。自動附上授權目錄內的 `git diff HEAD` 與未追蹤檔名。差異超過 200,000 位元組時改附統計，請 Claude 直接讀取相關檔案。
 - **權限與遮蔽**。只提供 Read、Glob、Grep、WebSearch 和 WebFetch。腳本在記錄及送出前把符合特徵的金鑰換成 `[已遮蔽]`。保留原有禁讀清單，包括 `.env`、`.git`、`.codex` 和 `.claude`。每次呼叫前再掃描專案與 work，暫時禁止讀取疑似含金鑰的檔案並列出檔名。掃描略過 `.git`、`node_modules`、虛擬環境、二進位檔與大於 1 MiB 的檔案。達 5,000 檔或 20 秒上限時會提示掃描未完成。
 
-掃描會辨識 PEM 私鑰、常見服務金鑰、AWS、Google、Slack 憑證和 JWT。一般密碼或金鑰欄位須有引號包住的字面值，去除首尾空白後至少 8 個字元，才進一步判斷。掃描和文字遮蔽都會排除環境變數引用、函式呼叫、型別註記，以及 `<...>`、`${...}` 這類佔位符。這些欄位裡的 `YOUR_API_KEY`、`xxxxxxxx`、`********` 等範例仍視為金鑰，送出的文字會遮蔽，含有這種範例的檔案也禁止讀取，因為腳本無法可靠分辨後面有沒有接著真密碼。傳送文字時也會遮蔽明確的 HTTP Bearer 憑證與 AWS 私密存取金鑰，包括這兩種寫法裡沒有加引號的佔位符。
+掃描會辨識 PEM 私鑰、常見服務金鑰、AWS、Google、Slack 憑證和 JWT。一般密碼或金鑰欄位須有引號包住的字面值，去除首尾空白後至少 8 個字元，才進一步判斷。掃描和文字遮蔽都會排除環境變數引用、函式呼叫、型別註記，以及 `<...>`、`${...}` 這類佔位符。這些欄位裡的 `YOUR_API_KEY`、`xxxxxxxx`、`********` 等範例仍視為金鑰，送出的文字會遮蔽，含有這種範例的檔案也禁止讀取，因為腳本無法可靠分辨後面有沒有接著真密碼。傳送文字時也會遮蔽明確的 HTTP Bearer 憑證與 AWS 私密存取金鑰。
 
-遮蔽和掃描可能漏掉機密，例如缺少服務特徵且未加引號的密碼，或拆成好幾段再相接的字串（最多只遮蔽第一段）。略過掃描的檔案不一定禁止讀取。Git 差異仍會以遮蔽後的文字附上。請只在能分享相關內容的對話中開啟。
+遮蔽和掃描可能漏掉機密，例如缺少服務特徵且未加引號的密碼，拆成好幾段再相接的字串（最多只遮蔽第一段），或幾把金鑰直接相連、中間沒有分隔的文字。略過掃描的檔案不一定禁止讀取。Git 差異仍會以遮蔽後的文字附上。請只在能分享相關內容的對話中開啟。
 
 ### 本機紀錄與用量
 
@@ -83,7 +83,7 @@ $duo
 Write a short notice for our neighborhood library. A power outage will close it on Wednesday. It reopens on Thursday. Tell readers how to return books.
 ```
 
-Use `$duo status` to check the switch. Sending `$duo off` or 關閉雙重 AI協作 turns duo off immediately and deletes this conversation’s local duo data, **including every version in work**. A pending Claude reply is stopped, but anything already sent cannot be withdrawn. It is only confirmed once you see that duo is off, so check `$duo status` otherwise. Save a separate copy of any deliverables you want to keep.
+Use `$duo status` to check the switch. Sending `$duo off` or 關閉雙重 AI協作 turns duo off immediately and deletes this conversation’s local duo data, **including every version in work**. A pending Claude reply is stopped, but anything already sent cannot be withdrawn. It is only confirmed once you see that duo is off, so check `$duo status` otherwise. If it adds that some files are still in use, logging and sending have stopped, but those files are not deleted yet. The script tries again on every later run. Save a separate copy of any deliverables you want to keep.
 
 ### What Claude can see
 
@@ -92,9 +92,9 @@ Use `$duo status` to check the switch. Sending `$duo off` or 關閉雙重 AI協�
 - **Git changes.** Each call includes `git diff HEAD` and untracked filenames within the authorized folder. Above 200,000 bytes, the script sends diff statistics and asks Claude to read the relevant files.
 - **Permissions and key masking.** Only Read, Glob, Grep, WebSearch and WebFetch are available. The script replaces recognized keys with `[已遮蔽]` before logging or sending text. The original deny list remains, including `.env`, `.git`, `.codex` and `.claude`. Before each request the script scans the project and work, temporarily blocks files that appear to contain keys, and lists them for Claude. It skips `.git`, `node_modules`, virtual environments, binaries and files over 1 MiB. It flags incomplete scans at 5,000 files or 20 seconds.
 
-The scanner recognizes PEM private keys, common service keys, AWS, Google and Slack credentials, and JWTs. For generic password or key fields, it checks only quoted literals with at least eight characters after trimming whitespace. Both scanning and masking exclude environment references, function calls, type annotations and placeholders such as `<...>` and `${...}`. In these fields, examples such as `YOUR_API_KEY`, `xxxxxxxx` and `********` still count as keys. They are masked in outgoing text, and a file that contains one is blocked, because the script cannot reliably tell whether a real password follows. Outgoing text also masks explicit HTTP Bearer credentials and AWS secret access keys, including unquoted placeholders in those two forms.
+The scanner recognizes PEM private keys, common service keys, AWS, Google and Slack credentials, and JWTs. For generic password or key fields, it checks only quoted literals with at least eight characters after trimming whitespace. Both scanning and masking exclude environment references, function calls, type annotations and placeholders such as `<...>` and `${...}`. In these fields, examples such as `YOUR_API_KEY`, `xxxxxxxx` and `********` still count as keys. They are masked in outgoing text, and a file that contains one is blocked, because the script cannot reliably tell whether a real password follows. Outgoing text also masks explicit HTTP Bearer credentials and AWS secret access keys.
 
-Masking and scanning can miss secrets, including unquoted passwords without a recognizable service signature and strings joined from several parts, where at most the first part is masked. Files skipped by the scanner may still be readable. Git diffs are attached as masked text. Use duo only when you can share the material.
+Masking and scanning can miss secrets, including unquoted passwords without a recognizable service signature, strings joined from several parts, where at most the first part is masked, and keys that directly follow each other without a separator. Files skipped by the scanner may still be readable. Git diffs are attached as masked text. Use duo only when you can share the material.
 
 ### Local data and usage
 
