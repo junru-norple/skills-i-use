@@ -751,6 +751,9 @@ class AskTests(unittest.TestCase):
         self.assertEqual(self.duo.redact("AKIA" + "A" * 16 + TOKEN), "[已遮蔽][已遮蔽]")
         self.assertEqual(self.duo.redact(TOKEN + "eyJ12345678.a.eyJ12345678.p.s"), "[已遮蔽]")
         self.assertEqual(self.duo.redact("eyJ12345678.payload." + pem), "[已遮蔽][已遮蔽]")
+        for value in ("********", "abcd1234"):
+            self.assertEqual(self.duo.redact(f"AWS_SECRET_ACCESS_KEY={value}{pem}"),
+                             "AWS_SECRET_ACCESS_KEY=[已遮蔽][已遮蔽]")
 
     def test_wire_placeholders_are_masked_without_blocking_the_file(self):
         for text in ("AWS_SECRET_ACCESS_KEY=xxxxxxxx'TeaF0rest!85'", 'AWS_SECRET_ACCESS_KEY=xxxxxxxx",x"',
@@ -758,7 +761,7 @@ class AskTests(unittest.TestCase):
             self.assertEqual(self.duo.redact(text), text.replace("xxxxxxxx", "[已遮蔽]"))
             self.assertFalse(self.duo.contains_secret(text))
 
-    def test_code_and_placeholders_are_neither_blocked_nor_masked(self):
+    def test_code_and_references_are_neither_blocked_nor_masked(self):
         examples = (
             'def login(user: str, password: str) -> bool:',
             'token = os.environ["GITHUB_TOKEN"]',
@@ -789,45 +792,21 @@ class AskTests(unittest.TestCase):
         for example in examples:
             self.assertIn(example.replace("\r\n", "\n"), sent)
 
-    def test_placeholders_do_not_block_a_file_but_are_masked_in_text(self):
-        examples = (
-            'api_key = "YOUR_API_KEY"',
-            "token: 'your-token-here'",
-            'client_secret = "xxxxxxxx"\r\n',
-            'password = "********";\n',
-            'token = "Bearer YOUR_API_KEY"',
-            '{"Authorization": "Bearer YOUR_API_TOKEN"}',
-            '{"api_key": "YOUR_API_KEY", "region": "tw"}',
-            '{"token":"xxxxxxxx","user":"web"}',
-            '[{"token":"xxxxxxxx"},{"token":"xxxxxxxx"}]',
-            '{"token":"xxxxxxxx"}\n{"token":"xxxxxxxx"}\n',
-            '{\n  "api_key": "YOUR_API_KEY",\n  "region": "tw"\n}',
-            '```json\n{\n  "region": "tw",\n  "api_key": "YOUR_API_KEY"\n}\n```',
-            'api_key: "YOUR_API_KEY",\nregion: "tw",',
-            "{\n    'api_key': 'YOUR_API_KEY',\n    'region': 'tw',\n}",
-            'client = Client(\n    api_key="YOUR_API_KEY",\n    region="tw",\n)',
-            'client = Client(\n    api_key="YOUR_API_KEY"\n)',
-            'DB_PASSWORD="xxxxxxxx"\nDB_HOST=db',
-            'export API_KEY="YOUR_API_KEY"\nexport HOST=db',
-            '$env:API_KEY = "YOUR_API_KEY"\n$env:HOST = "db"',
-            'const apiKey = "YOUR_API_KEY";\nconst region = "tw";',
-            'password = "xxxxxxxx"\r\nhost = "db"\r\n',
-            'password = "xxxxxxxx"\n\n\nhost = "db"',
-            'users:\n  - password: "xxxxxxxx"\n  - name: web',
-            '說明：\n```\napi_key = "YOUR_API_KEY"\n```\n接著執行測試',
-            'api_key = "YOUR_API_KEY"\n換成自己的金鑰（不要公開）。',
-        )
-        for i, example in enumerate(examples):
-            with self.subTest(example=example):
-                self.assertFalse(self.duo.contains_secret(example))
-                self.assertRegex(self.duo.redact(example), "已遮蔽")
-                self.assertNotRegex(self.duo.redact(example), "(?i)your[-_]|xxxx|[*]{8}")
-                (self.project / f"sample{i}.md").write_bytes(example.encode("utf-8"))
-        self.assertEqual(self.duo.scan([self.project]), ([], []))
-        (self.project / "config.yml").write_text('- run:\n  password="xxxxxxxx"\n  TeaF0rest85=1')
-        (self.project / "text.yaml").write_text('- run:\n  password="xxxxxxxx"\n  密TeaF0rest85', encoding="utf-8")
-        (self.project / "many.txt").write_text('token = "xxxxxxxx"\n' * 501)
-        self.assertEqual(sorted(path.name for path in self.duo.scan([self.project])[0]), ["config.yml", "many.txt", "text.yaml"])
+    def test_example_passwords_count_as_real_ones(self):
+        # A real password can follow in too many ways to tell the difference reliably.
+        for i, source in enumerate((
+                'api_key = "YOUR_API_KEY"',
+                "token: 'your-token-here'",
+                'password = "********"',
+                '{"client_secret": "xxxxxxxx"}',
+                '{"Authorization": "Bearer YOUR_API_TOKEN"}',
+                'password = "xxxxxxxx" + "TeaF0rest!85"',
+                'login(password="xxxxxxxx"\n      "TeaF0rest!85")')):
+            with self.subTest(source=source):
+                path = self.project / f"example{i}.md"
+                path.write_text(source, encoding="utf-8")
+                self.assertIn(path, self.duo.scan([self.project])[0])
+                self.assertNotRegex(self.duo.redact(source), "(?i)your[-_]|xxxx|[*]{8}")
 
     def test_json_bearer_credential_is_detected_without_masking_references(self):
         header = json.dumps({"Authorization": "Bearer abcdefgh1234"})
@@ -844,7 +823,6 @@ class AskTests(unittest.TestCase):
             ("API_KEY", "sk-ant-api03-" + "abcdefghijklmnopqrstuv"),
             ("password", "Hunter2!Hunter2"),
             ("client_secret", "ab12345!"),
-            # Close to a placeholder, but still possibly real.
             ("password", "yourHunter2!"),
             ("password", "your-dog-1998"),
             ("token", "xxxxxxxx7Qm2"),
@@ -863,81 +841,6 @@ class AskTests(unittest.TestCase):
                 path.write_text(source, encoding="utf-8")
                 self.assertIn(path, self.duo.scan([self.project])[0])
                 self.assertEqual(self.duo.redact(source), f'{field} = "[已遮蔽]"')
-
-    def test_placeholder_joined_to_more_text_blocks_the_file(self):
-        for i, source in enumerate((
-                'api_key = "YOUR_API_KEY" "ZtPrVNoFqRlsWuid!"',
-                'password = "xxxxxxxx" + "TeaF0rest!85"',
-                'password = "xxxxxxxx" +\n    "TeaF0rest!85"',
-                'password = "xxxxxxxx"\n    + "TeaF0rest!85"',
-                'login(password="xxxxxxxx"  # note\n      "TeaF0rest!85")',
-                'login(password="xxxxxxxx"\n\n      # note\n      "TeaF0rest!85")',
-                'password = "xxxxxxxx" // note\n    + "TeaF0rest!85"',
-                'login(password="xxxxxxxx"\r\n      "TeaF0rest!85")',
-                'login(password="xxxxxxxx"\n      f"TeaF0rest!85")',
-                'login(password="xxxxxxxx"\n      u8R"(TeaF0rest!85)")',
-                'login(password="xxxxxxxx"\n      /* note */\n      "TeaF0rest!85")',
-                'login(password="xxxxxxxx"\n      -- note\n      "TeaF0rest!85")',
-                'login(password="xxxxxxxx"' + "\n" * 60 + '      "TeaF0rest!85")',
-                'login(password="xxxxxxxx"\n' + "# note\n" * 60 + '      "TeaF0rest!85")',
-                'login(password="xxxxxxxx"\n      or "TeaF0rest!85")',
-                'password = "xxxxxxxx"\n    || "TeaF0rest!85"',
-                'password = "xxxxxxxx" +\n    $"TeaF0rest!85"',
-                'password = "xxxxxxxx"\n    ("TeaF0rest!85")',
-                'login(password="xxxxxxxx"\n      /* note */ + "TeaF0rest!85")',
-                'PASSWORD="xxxxxxxx"#TeaF0rest!85',
-                'PASSWORD="xxxxxxxx"//TeaF0rest!85',
-                'PASSWORD="xxxxxxxx",TeaF0rest!85',
-                'PASSWORD="xxxxxxxx"}TeaF0rest!85',
-                'password = "xxxxxxxx" #' + "a" * 300 + '\n    "TeaF0rest!85"',
-                ' login(password="xxxxxxxx"\n-  )\n+  "TeaF0rest!85")',
-                'password="xxxxxxxx",x=TeaF0rest!85',
-                'password="xxxxxxxx",x:TeaF0rest!85',
-                '$password="xxxxxxxx"`\n  +"TeaF0rest!85"',
-                'login(password="xxxxxxxx"\n  [0:]+"TeaF0rest!85")',
-                'login(password="xxxxxxxx"\n  [x]\n\n  +"TeaF0rest!85")',
-                'login(password="xxxxxxxx" // x\u2028  +"TeaF0rest!85")',
-                'login(password="xxxxxxxx"\n  #' + "a" * 201 + '\n  "TeaF0rest!85")',
-                'login(password="xxxxxxxx"\n  if test else "TeaF0rest!85")',
-                'login(password="xxxxxxxx"\n  if (test) else "TeaF0rest!85")',
-                'password="xxxxxxxx",]TeaF0rest!85',
-                "password=\"xxxxxxxx\"}'!TeaF0rest!85'",
-                'mysql --password="xxxxxxxx">TeaF0rest!85',
-                'mysql --password="xxxxxxxx"` TeaF0rest!85',
-                '[db]\npassword="xxxxxxxx";TeaF0rest!85',
-                '[db]\npassword="xxxxxxxx"\n  key=TeaF0rest!85',
-                '[db]\npassword="xxxxxxxx",\n  TeaF0rest!85',
-                '$password="xxxxxxxx",\n"TeaF0rest!85"',
-                'login(\npassword="xxxxxxxx"\n[i][i]+"TeaF0rest!85")',
-                'login(\npassword="xxxxxxxx"\n[i]\n[i]\n+"TeaF0rest!85")',
-                'password="xxxxxxxx "TeaF0rest!85',
-                '[db]\n\tpassword="xxxxxxxx" //TeaF0rest!85',
-                '[db]\npassword="xxxxxxxx" # TeaF0rest!85',
-                '[db]\npassword="xxxxxxxx"\n  //TeaF0rest!85',
-                '[db]\npassword="xxxxxxxx";\n\u3000TeaF0rest!85',
-                '[db]\n\tpassword="xxxxxxxx"\n  [0TeaF0rest!85]',
-                '- password="xxxxxxxx"\n  [0TeaF0rest!85]',
-                '[db]\npassword="xxxxxxxx"\n# note\n  TeaF0rest!85',
-                '$password="xxxxxxxx",\n$local:p -join ""  # TeaF0rest!85',
-                '[db]\npassword="xxxxxxxx";\n;\n  TeaF0rest!85',
-                '[db]\npassword="xxxxxxxx"\n; note\n  TeaF0rest!85',
-                'password="xxxxxxxx"\nTEXT("TeaF0rest!85");',
-                'password="xxxxxxxx"\n密("TeaF0rest!85");',
-                '$password="xxxxxxxx",\n密TeaF0rest!85',
-                '[db]\npassword="xxxxxxxx"\n  密TeaF0rest!85',
-                '-\n  password="xxxxxxxx"\n  [TeaF0rest85]\n  [P5]',
-                'password="xxxxxxxx"\n' + " " * 2001 + "TeaF0rest!85",
-                'password="xxxxxxxx"' + "\n" * 2001 + "TeaF0rest!85",
-                'curl -H "api-key":"xxxxxxxx","TeaF0rest!85"',
-                json.dumps({"code": "login(password='xxxxxxxx' 'TeaF0rest!85')"}),
-                json.dumps({"code": 'login(password="xxxxxxxx" "TeaF0rest!85")'}).replace('\\"', "'"),
-                "password: 'your-token-here''S3crEt99!'",
-                "PASSWORD='********'Raven7!",
-                'password = "********" or "TeaF0rest!85"')):
-            with self.subTest(source=source):
-                path = self.project / f"joined{i}.txt"
-                path.write_bytes(source.encode("utf-8"))
-                self.assertIn(path, self.duo.scan([self.project])[0])
 
     def test_git_project_only_blocks_the_hardcoded_key(self):
         self.git("init", "-q")

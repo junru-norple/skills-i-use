@@ -23,7 +23,7 @@ $duo
 請為社區圖書館寫一則 120 字的閉館公告。週三停電，週四照常開館。請告訴讀者如何歸還書籍。
 ```
 
-輸入 `$duo status` 查詢狀態。傳送 `$duo off` 或「關閉雙重 AI協作」會立即關閉並刪除本對話的 duo 資料，**包括 work 中的所有版本**。正在等待的 Claude 回覆會中止，已經送出的內容無法收回。需要保留的成品請先另存。
+輸入 `$duo status` 查詢狀態。傳送 `$duo off` 或「關閉雙重 AI協作」會立即關閉並刪除本對話的 duo 資料，**包括 work 中的所有版本**。正在等待的 Claude 回覆會中止，已經送出的內容無法收回。看到「雙重 AI協作已關閉」才算確認，否則請用 `$duo status` 再查一次。需要保留的成品請先另存。
 
 ### Claude 看得到什麼
 
@@ -32,13 +32,13 @@ $duo
 - **Git 變更**。自動附上授權目錄內的 `git diff HEAD` 與未追蹤檔名。差異超過 200,000 位元組時改附統計，請 Claude 直接讀取相關檔案。
 - **權限與遮蔽**。只提供 Read、Glob、Grep、WebSearch 和 WebFetch。腳本在記錄及送出前把符合特徵的金鑰換成 `[已遮蔽]`。保留原有禁讀清單，包括 `.env`、`.git`、`.codex` 和 `.claude`。每次呼叫前再掃描專案與 work，暫時禁止讀取疑似含金鑰的檔案並列出檔名。掃描略過 `.git`、`node_modules`、虛擬環境、二進位檔與大於 1 MiB 的檔案。達 5,000 檔或 20 秒上限時會提示掃描未完成。
 
-掃描會辨識 PEM 私鑰、常見服務金鑰、AWS、Google、Slack 憑證和 JWT。一般密碼或金鑰欄位須有引號包住的字面值，去除首尾空白後至少 8 個字元，才進一步判斷。掃描和文字遮蔽都會排除環境變數引用、函式呼叫、型別註記，以及 `<...>`、`${...}` 這類佔位符。整串的 `x` 或 `*`，還有 `YOUR_API_KEY`、`your-token-here` 這類由 `your` 加上固定字詞（api、access、auth、client、secret、key、token、password、here）組成的範例，在送出的文字裡一律遮蔽。檔案裡只有這種範例時仍可讀取，前提是看得出值到此為止：合法的 JSON，或整行只有一個設定，而且接下來是用同一種符號（`=` 或 `:`）的另一個設定、右括號、Markdown 程式碼區塊的結尾、不含引號和括號的中文，或檔案結尾。YAML 檔只適用冒號的寫法。其他寫法照樣禁止讀取整個檔案，因為後面可能接著真密碼。單一檔案超過 500 個這類範例時也禁止讀取。其他 `your` 開頭的內容可能是真密碼，一律遮蔽並禁止讀取。帶有服務前綴的範例（例如 `sk-` 後面接一長串 `x`）仍會當成金鑰。傳送文字時也會遮蔽明確的 HTTP Bearer 憑證與 AWS 私密存取金鑰，包括這兩種寫法裡沒有加引號的佔位符。
+掃描會辨識 PEM 私鑰、常見服務金鑰、AWS、Google、Slack 憑證和 JWT。一般密碼或金鑰欄位須有引號包住的字面值，去除首尾空白後至少 8 個字元，才進一步判斷。掃描和文字遮蔽都會排除環境變數引用、函式呼叫、型別註記，以及 `<...>`、`${...}` 這類佔位符。這些欄位裡的 `YOUR_API_KEY`、`xxxxxxxx`、`********` 等範例仍視為金鑰，送出的文字會遮蔽，含有這種範例的檔案也禁止讀取，因為腳本無法可靠分辨後面有沒有接著真密碼。傳送文字時也會遮蔽明確的 HTTP Bearer 憑證與 AWS 私密存取金鑰，包括這兩種寫法裡沒有加引號的佔位符。
 
 遮蔽和掃描可能漏掉機密，例如缺少服務特徵且未加引號的密碼，或拆成好幾段再相接的字串（最多只遮蔽第一段）。略過掃描的檔案不一定禁止讀取。Git 差異仍會以遮蔽後的文字附上。請只在能分享相關內容的對話中開啟。
 
 ### 本機紀錄與用量
 
-資料位於 `%USERPROFILE%\.duo\<對話ID>\`。`cwd.txt` 記錄最近工作目錄，`update.txt` 在第一次呼叫 Claude 時建立，記錄本次開啟的更新檢查結果，`messages.jsonl` 保存使用者原話，`rounds.jsonl` 保存簡報及回覆。每次從關閉轉為開啟都會建立新的資料夾，腳本以資料夾的檔案編號辨認，避免關閉前的請求在重開後才送出，或把回覆寫進重開後的紀錄。關閉時會先建立空白標記 `<對話ID>.<編號>.off`，立即停止記錄和送出，再中止正在等待的 Claude 並刪除資料夾。標記是空白檔案，會一直保留，避免停住很久的舊指令恢復後影響新的對話。若其他程式正在使用裡面的檔案，Windows 可能暫時無法刪除，這時 duo 仍保持關閉，腳本會在之後每次執行時再試著清除，資料夾清除前無法重新開啟。Claude 只能直接讀取這個目錄中的 `work\`。腳本不讀 Codex 對話紀錄檔，亦不使用 `SessionEnd`。
+資料位於 `%USERPROFILE%\.duo\<對話ID>\`。`cwd.txt` 記錄最近工作目錄，`update.txt` 在第一次呼叫 Claude 時建立，記錄本次開啟的更新檢查結果，`messages.jsonl` 保存使用者原話，`rounds.jsonl` 保存簡報及回覆。每次從關閉轉為開啟都會建立新的資料夾，腳本以資料夾的檔案編號辨認，避免關閉前的請求在重開後才送出，或把回覆寫進重開後的紀錄。關閉時會先建立空白標記 `<對話ID>.<編號>.off`，立即停止記錄和送出，再中止正在等待的 Claude 並刪除資料夾。狀態讀不到或標記無法建立時，會回報尚未確認關閉。標記是空白檔案，會一直保留，避免停住很久的舊指令恢復後影響新的對話。若其他程式正在使用裡面的檔案，Windows 可能暫時無法刪除，這時 duo 仍保持關閉，腳本會在之後每次執行時再試著清除，資料夾清除前無法重新開啟。Claude 只能直接讀取這個目錄中的 `work\`。腳本不讀 Codex 對話紀錄檔，亦不使用 `SessionEnd`。
 
 腳本首次執行會將 `%USERPROFILE%\.codex\duo\active\` 的舊標記轉成新格式，維持開啟。轉換後的資料夾會多一個空白的 `<舊標記的檔案編號>.old`，讓轉換途中下達的關閉也能生效。每次執行會清除其他超過 7 天沒有變動的對話資料夾，也一併關閉那些對話的 duo。這些刪除只涵蓋本機的 duo 資料。
 
@@ -83,7 +83,7 @@ $duo
 Write a short notice for our neighborhood library. A power outage will close it on Wednesday. It reopens on Thursday. Tell readers how to return books.
 ```
 
-Use `$duo status` to check the switch. Sending `$duo off` or 關閉雙重 AI協作 turns duo off immediately and deletes this conversation’s local duo data, **including every version in work**. A pending Claude reply is stopped, but anything already sent cannot be withdrawn. Save a separate copy of any deliverables you want to keep.
+Use `$duo status` to check the switch. Sending `$duo off` or 關閉雙重 AI協作 turns duo off immediately and deletes this conversation’s local duo data, **including every version in work**. A pending Claude reply is stopped, but anything already sent cannot be withdrawn. It is only confirmed once you see that duo is off, so check `$duo status` otherwise. Save a separate copy of any deliverables you want to keep.
 
 ### What Claude can see
 
@@ -92,13 +92,13 @@ Use `$duo status` to check the switch. Sending `$duo off` or 關閉雙重 AI協�
 - **Git changes.** Each call includes `git diff HEAD` and untracked filenames within the authorized folder. Above 200,000 bytes, the script sends diff statistics and asks Claude to read the relevant files.
 - **Permissions and key masking.** Only Read, Glob, Grep, WebSearch and WebFetch are available. The script replaces recognized keys with `[已遮蔽]` before logging or sending text. The original deny list remains, including `.env`, `.git`, `.codex` and `.claude`. Before each request the script scans the project and work, temporarily blocks files that appear to contain keys, and lists them for Claude. It skips `.git`, `node_modules`, virtual environments, binaries and files over 1 MiB. It flags incomplete scans at 5,000 files or 20 seconds.
 
-The scanner recognizes PEM private keys, common service keys, AWS, Google and Slack credentials, and JWTs. For generic password or key fields, it checks only quoted literals with at least eight characters after trimming whitespace. Both scanning and masking exclude environment references, function calls, type annotations and placeholders such as `<...>` and `${...}`. Values made up entirely of `x` or `*`, and examples such as `YOUR_API_KEY` or `your-token-here` that combine `your` with a fixed set of words (api, access, auth, client, secret, key, token, password, here), are always masked in outgoing text. A file that contains only such examples can still be read if each value clearly ends there: in valid JSON, or when a single setting is the only thing on its line and is followed by another setting that uses the same symbol (`=` or `:`), a closing bracket, the end of a Markdown code block, Chinese text without quotes or parentheses, or the end of the file. In YAML files only the colon form qualifies. In any other form the whole file is blocked, because a real password may follow. A file with more than 500 of these examples is also blocked. Any other text starting with `your` may be a real password, so it is masked and its file is blocked. Examples with a service prefix, such as `sk-` followed by a long run of `x`, still count as keys. Outgoing text also masks explicit HTTP Bearer credentials and AWS secret access keys, including unquoted placeholders in those two forms.
+The scanner recognizes PEM private keys, common service keys, AWS, Google and Slack credentials, and JWTs. For generic password or key fields, it checks only quoted literals with at least eight characters after trimming whitespace. Both scanning and masking exclude environment references, function calls, type annotations and placeholders such as `<...>` and `${...}`. In these fields, examples such as `YOUR_API_KEY`, `xxxxxxxx` and `********` still count as keys. They are masked in outgoing text, and a file that contains one is blocked, because the script cannot reliably tell whether a real password follows. Outgoing text also masks explicit HTTP Bearer credentials and AWS secret access keys, including unquoted placeholders in those two forms.
 
 Masking and scanning can miss secrets, including unquoted passwords without a recognizable service signature and strings joined from several parts, where at most the first part is masked. Files skipped by the scanner may still be readable. Git diffs are attached as masked text. Use duo only when you can share the material.
 
 ### Local data and usage
 
-Each conversation has a folder at `%USERPROFILE%\.duo\<thread-ID>\`. It holds the latest working directory in `cwd.txt`, the update check for this activation in `update.txt` (created by the first call to Claude), user messages in `messages.jsonl` and briefs and replies in `rounds.jsonl`. Each activation creates a new folder, which the script recognizes by its file number, so a request made before shutdown is not sent after reopening, and its reply cannot enter the reopened session’s log. Turning duo off first creates an empty marker, `<thread-ID>.<number>.off`, which stops logging and sending at once. It then stops a pending Claude reply and deletes the folder. Markers are empty files that stay in place, so a command held up for a long time cannot affect a newer activation. If Windows cannot delete files that another program is using, duo stays off, the script tries again on every later run, and duo cannot be reopened until the folder is gone. Claude can directly read only the `work\` subtree of this folder. The script never reads Codex transcripts or uses a `SessionEnd` hook.
+Each conversation has a folder at `%USERPROFILE%\.duo\<thread-ID>\`. It holds the latest working directory in `cwd.txt`, the update check for this activation in `update.txt` (created by the first call to Claude), user messages in `messages.jsonl` and briefs and replies in `rounds.jsonl`. Each activation creates a new folder, which the script recognizes by its file number, so a request made before shutdown is not sent after reopening, and its reply cannot enter the reopened session’s log. Turning duo off first creates an empty marker, `<thread-ID>.<number>.off`, which stops logging and sending at once. It then stops a pending Claude reply and deletes the folder. If the state cannot be read or the marker cannot be created, duo reports that it is not confirmed off. Markers are empty files that stay in place, so a command held up for a long time cannot affect a newer activation. If Windows cannot delete files that another program is using, duo stays off, the script tries again on every later run, and duo cannot be reopened until the folder is gone. Claude can directly read only the `work\` subtree of this folder. The script never reads Codex transcripts or uses a `SessionEnd` hook.
 
 The first run migrates markers from `%USERPROFILE%\.codex\duo\active\` and keeps those conversations active. A migrated folder also holds an empty `<file number of the old marker>.old`, so that turning duo off during the migration still works. Each run removes other conversations’ folders after more than seven days without changes, turning duo off for them. Deletion covers local duo data only.
 

@@ -6,7 +6,6 @@ chaseai-yt/claudex-loop@cd1e259fdf10559630367b808aea75b548723cf8/skills/council
 import argparse
 from contextlib import contextmanager
 import ctypes
-from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -68,50 +67,15 @@ REFERENCE = re.compile(
     r"|[a-z_][\w.]*\s*(?:\(.*\)|\[.+\])"
     r"|(?:str|string|bytes|int|bool|float|SecretStr|SecretBytes)(?:\s*\|\s*None)?", re.I
 )
-# Documentation placeholders: YOUR_API_KEY, your-token-here, xxxxxxxx, ********.
-# A fixed word list, because "your-horse-river-piano" can be a real password.
-PLACEHOLDER = re.compile(
-    r"your[-_](?:(?:api|access|auth|client|secret)[-_])?(?:key|token|secret|password)(?:[-_]here)?"
-    r"|x+|\*+", re.I
-)
-# Text sent to Claude masks these too. Only the file scan excludes a placeholder, and only
-# when it is the entire value: in valid JSON, or alone on its line and followed by the next
-# setting, a closing bracket, a Markdown fence, Chinese text or the end of the file. Anything
-# else may join it to a secret, such as "xxxxxxxx" + "real" or, in a shell, "xxxxxxxx"#real.
-DECLARE = r"(?:(?:export|const|let|var|set|local|ENV|ARG)[ \t]+)?(?:\$(?:env:)?)?"
-BEFORE = re.compile(r"(?P<indent>[ \t]*)(?:-[ \t]+)?" + DECLARE + r"[\"']?[\w.-]*")
-AFTER = re.compile(
-    r"[ \t]{0,50}+(?P<mark>[,;]?)[ \t]{0,50}+(?:\r?\n(?P<indent>[ \t]{0,200}+)){0,20}+"
-    r"(?:\Z|(?P<next>\S[^\r\n]{0,300}+)(?=[\r\n]|\Z))"
-)
-NEXT_LINE = {separator: re.compile(
-    r"[)\]}]+[,;]?[ \t]*\Z|```|(?:-[ \t]+)?" + DECLARE + r"[A-Za-z_][\w.-]*+[ \t]*+" + separator + r"(?![:=])"
-) for separator in ":="}
-CHINESE_TEXT = re.compile(r"[\u3400-\u9fff][^\"'`()]*")
-QUOTED_NAME = re.compile(r"[\"'][\w.-]+[\"'][ \t]*:")
-MAX_PLACEHOLDERS = 500
 # Preserve masking for explicit wire credentials without making a generic
 # unquoted assignment or an HTTP example a reason to deny an entire file.
 WIRE_VALUE = re.compile(
     r"(?P<label>\b(?:authorization[ \t]*:[ \t]*bearer[ \t]+|aws_secret_access_key[ \t]*=[ \t]*))"
-    r"(?P<value>[A-Za-z0-9._~+/=*-]{8,})(?=$|[\s,;\"'])", re.I
+    r"(?P<value>[A-Za-z0-9._~+/=*-]{8,})(?=$|[\s,;\"']|\[已遮蔽\])", re.I
 )
 
 
-def is_json(text):
-    try:
-        return isinstance(json.loads(text), (dict, list))
-    except (ValueError, RecursionError):
-        return False
-
-
-# Many matches share one file or one line, so each is parsed only once.
-file_is_json = lru_cache(maxsize=1)(is_json)
-line_is_json = lru_cache(maxsize=1)(is_json)
-
-
 def secret_field(match):
-    """Whether a quoted field holds a literal value, including a documentation placeholder."""
     value = match["literal"][1:-1].strip()
     bearer = re.match(r"bearer[ \t]+", value, re.I)
     if match["auth"] and not bearer:
@@ -121,51 +85,8 @@ def secret_field(match):
     return len(value if match["password"] else token) >= 8 and not REFERENCE.fullmatch(token)
 
 
-def is_placeholder(match, yaml):
-    """Whether a quoted field holds a documentation placeholder and nothing can be joined to it."""
-    text, start, end = match.string, match.start(), match.end()
-    value = match["literal"][1:-1]
-    if not match["password"]:
-        value = re.sub(r"\Abearer[ \t]+", "", value, flags=re.I)
-    if not PLACEHOLDER.fullmatch(value):
-        return False
-    low = max(0, start - 2000)
-    first, last = text.rfind("\n", low, start) + 1, text.find("\n", end, end + 2000)
-    if low and not first:
-        return False
-    # Unescaped quotes around the name and the value rule out code inside a JSON string.
-    if match["literal"][0] == '"' and re.search(r'"[ \t]*:[ \t]*\Z', match["label"]) and (
-            line_is_json(text[first:last if last >= 0 else end + 2000].strip().rstrip(","))
-            or file_is_json(text)):
-        return True
-    separator = match["label"].rstrip()[-1]
-    if yaml and separator != ":":
-        return False  # part of a longer value, which YAML can continue on the next line
-    before, after = BEFORE.fullmatch(text, first, start), AFTER.match(text, end)
-    if not before or not after:
-        return False
-    following = after["next"]
-    if following is None:
-        return True
-    # A line that is indented more, or differently, can continue the value in INI files.
-    if after["indent"] is None or not before["indent"].startswith(after["indent"]):
-        return False
-    if after["mark"] == "," and (following[0] == "$" or QUOTED_NAME.match(following)):
-        return following[0] != "$"  # PowerShell continues a list after a comma
-    if not after["mark"] and CHINESE_TEXT.fullmatch(following):
-        return True
-    return bool(NEXT_LINE[separator].match(following))
-
-
-def contains_secret(text, *, yaml=False):
-    if PEM.search(text) or SECRET.search(text):
-        return True
-    placeholders = 0
-    for match in filter(secret_field, QUOTED_FIELD.finditer(text)):
-        placeholders += 1
-        if placeholders > MAX_PLACEHOLDERS or not is_placeholder(match, yaml):
-            return True
-    return False
+def contains_secret(text):
+    return bool(PEM.search(text) or SECRET.search(text)) or any(map(secret_field, QUOTED_FIELD.finditer(text)))
 
 
 def redact(text):
@@ -176,10 +97,10 @@ def redact(text):
     def replace_wire(match):
         return match[0] if REFERENCE.fullmatch(match["value"]) else match["label"] + MASK
 
-    text = QUOTED_FIELD.sub(replace_field, text)
+    text = PEM.sub(MASK, QUOTED_FIELD.sub(replace_field, text))
     text = WIRE_VALUE.sub(replace_wire, text)
     # Twice, because masking one key can reveal the start of another joined to it.
-    return SECRET.sub(MASK, SECRET.sub(MASK, PEM.sub(MASK, text)))
+    return SECRET.sub(MASK, SECRET.sub(MASK, text))
 
 
 def linked(path):
@@ -608,7 +529,7 @@ def scan(roots):
                     continue
                 else:
                     content = raw.decode("utf-8", "replace")
-                if contains_secret(content, yaml=path.suffix.lower() in (".yml", ".yaml")):
+                if contains_secret(content):
                     blocked.append(path)
                     notices.append(f"疑似含金鑰，本輪禁止讀取 {path}")
     return blocked, notices
@@ -651,7 +572,7 @@ def failed(exc):
 
 
 CLOSED = "duo 已關閉或重開，未傳送"
-STOPPED = "duo 已關閉或重開，已中止這次請求"
+STOPPED = "duo 已關閉、重開或暫時讀不到狀態，已中止這次請求"
 CHANGED = "處理期間 duo 被關閉或重開，這則內容沒有記錄。不要執行 on 或 ask，先問使用者要不要開啟。"
 LEFTOVER = "部分檔案還在使用中，暫時刪不掉。不會再記錄或送出，之後每次執行都會再試著清除。"
 STILL_ON = "目前仍啟用，可能在關閉期間又被重新開啟。不要自行再執行 off，先問使用者要不要關閉。"
