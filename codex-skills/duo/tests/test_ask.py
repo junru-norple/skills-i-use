@@ -270,9 +270,9 @@ class AskTests(unittest.TestCase):
         folder, seen, real, locked = self.home / "temp", [], self.duo.git_context, self.duo.locked
         folder.mkdir()
 
-        def watched():
+        def watched(*args):
             seen.extend(path.name for path in folder.rglob("*") if path.is_file())
-            return locked()
+            return locked(*args)
 
         def close(project):
             self.off()
@@ -352,11 +352,11 @@ class AskTests(unittest.TestCase):
                 self.capture.unlink(missing_ok=True)
                 count = [0]
 
-                def locked():
+                def locked(*args):
                     count[0] += 1
                     if count[0] == turn:
                         change()
-                    return real()
+                    return real(*args)
 
                 with self.subTest(change=change.__name__, turn=turn), patch.object(self.duo, "locked", locked):
                     result = self.call("ask", "舊簡報")
@@ -382,10 +382,10 @@ class AskTests(unittest.TestCase):
         """Run a command that is held up, before it gets the lock, while other commands finish."""
         real, held = self.duo.locked, [changes]
 
-        def locked():
+        def locked(*args):
             for change in held.pop() if held else ():
                 change()
-            return real()
+            return real(*args)
 
         with patch.object(self.duo, "locked", locked):
             command()
@@ -466,7 +466,7 @@ class AskTests(unittest.TestCase):
         real, seen = self.duo.redact, []
 
         def slow(text):
-            with self.duo.locked():  # fails if this conversation holds the lock
+            with self.duo.locked(self.folder):  # fails if this conversation holds the lock
                 seen.append(text)
             return real(text)
 
@@ -480,21 +480,52 @@ class AskTests(unittest.TestCase):
             self.assertIn(text, seen)
         self.assertIn("重開的原話", (self.folder / "messages.jsonl").read_text(encoding="utf-8"))
 
-    def test_tidying_up_a_full_folder_is_short_and_goes_on_later(self):
+    def test_conversations_never_wait_for_each_other(self):
         self.reopen()
-        others = [self.folder.with_name(str(uuid4())) for _ in range(5)]
-        for folder in others:
-            folder.mkdir()
-            self.duo.off_marker(folder, folder.stat().st_ino).touch()
-        clock, listed, real = iter(range(1000)), [], self.duo.names
-        with patch.object(self.duo.time, "monotonic", lambda: next(clock)), patch.object(
-                self.duo, "names", lambda folder: listed.append(folder) or real(folder)):
+        other, expired = str(uuid4()), [str(uuid4()) for _ in range(3)]
+        for thread in (other, *expired):
+            with patch.dict(os.environ, CODEX_THREAD_ID=thread):
+                self.assertTrue(self.call("on", "別的對話")["active"])
+        for thread in expired:
+            folder = self.folder.with_name(thread)
+            for path in (*folder.rglob("*"), folder):
+                os.utime(path, (time.time() - 8 * 86400,) * 2)
+        listed, real = [], self.duo.names
+        with patch.object(self.duo, "LOCK_SECONDS", 0), self.duo.locked(self.folder.with_name(other)), \
+                self.duo.locked(self.folder.with_name(expired[0])), \
+                patch.object(self.duo, "names", lambda folder: listed.append(folder) or real(folder)):
             self.duo.cleanup(self.folder)
-        self.assertNotIn(self.duo.STATE, listed)  # never lists everything again for each conversation
-        self.assertTrue(any(folder.exists() for folder in others))
-        self.duo.cleanup(self.folder)
-        self.assertFalse(any(folder.exists() for folder in others))
-        self.assertTrue(self.duo.activation(self.folder)[0])
+            self.assertNotIn(self.duo.STATE, listed)  # never lists everything again for each conversation
+            self.submit("其他對話正忙也要記錄")
+        self.assertIn("其他對話正忙也要記錄", (self.folder / "messages.jsonl").read_text(encoding="utf-8"))
+        self.assertEqual([self.folder.with_name(thread).exists() for thread in (other, *expired)], [True, True, False, False])
+        self.duo.cleanup(self.folder)  # nothing uses it any more
+        self.assertFalse(self.folder.with_name(expired[0]).exists())
+
+    def test_a_message_is_recorded_before_other_conversations_are_tidied_up(self):
+        def stopped(folder):  # Codex stops a hook after 5 seconds
+            with self.duo.locked(folder, wait=0):  # not while this conversation still holds its lock
+                raise KeyboardInterrupt
+
+        with patch.object(self.duo, "cleanup", stopped), self.assertRaises(KeyboardInterrupt):
+            self.submit("先記錄")
+        self.assertIn("先記錄", (self.folder / "messages.jsonl").read_text(encoding="utf-8"))
+
+    def test_a_file_saved_in_work_after_turning_off_does_not_turn_duo_on(self):
+        for command in ("message", "status", "ask", "start"):
+            with self.subTest(command=command):
+                self.submit("$duo 任務")
+                self.off()
+                self.work.mkdir(parents=True)
+                (self.work / "late.txt").write_text("舊稿", encoding="utf-8")
+                self.assertFalse(self.duo.activation(self.folder)[0])
+                if command == "status":
+                    self.assertFalse(self.call("status", "")["active"])
+                else:
+                    self.commands()[command]()
+                self.assertFalse(self.capture.exists() or (self.work / "late.txt").exists())
+                self.assertEqual(self.folder.exists(), command == "start")
+                self.off()
 
     def test_a_late_off_does_not_lose_a_message_after_reopening(self):
         self.reopen()
@@ -550,7 +581,7 @@ class AskTests(unittest.TestCase):
             self.submit("$duo 任務")
             marker = self.duo.off_marker(self.folder, self.folder.stat().st_ino)
             with self.subTest(command=name), patch.object(
-                    self.duo, "tidy", side_effect=lambda folder, tries=1: (real(), marker.touch())):
+                    self.duo, "tidy", side_effect=lambda folder, tries=1: (real(folder), marker.touch())):
                 command()
                 self.assertFalse(self.duo.activation(self.folder)[0])
             self.assertFalse(self.capture.exists())
@@ -587,7 +618,7 @@ class AskTests(unittest.TestCase):
 
     def test_turning_off_waits_for_the_lock_and_works_even_if_it_is_stuck(self):
         self.assertLess(self.duo.LOCK_SECONDS, 5)  # the hook timeout in setup.md
-        with self.duo.locked():
+        with self.duo.locked(self.folder):
             thread = threading.Thread(target=self.off)
             thread.start()
             time.sleep(.2)
@@ -596,7 +627,7 @@ class AskTests(unittest.TestCase):
         thread.join()
         self.assertFalse(self.folder.exists())
         self.submit("$duo 任務")
-        with patch.object(self.duo, "LOCK_SECONDS", .1), self.duo.locked():
+        with patch.object(self.duo, "LOCK_SECONDS", .1), self.duo.locked(self.folder):
             self.assertIsNone(self.call("off", "")["active"])  # reported as unconfirmed
         self.submit("關閉後的訊息")
         self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
@@ -669,7 +700,7 @@ class AskTests(unittest.TestCase):
         self.assertFalse(self.folder.exists())
 
     def test_a_reply_that_arrives_after_turning_off_is_dropped(self):
-        def busy():
+        def busy(*args):
             raise OSError("another duo process is still busy")
 
         for stuck in (False, True):
@@ -729,7 +760,7 @@ class AskTests(unittest.TestCase):
 
         def write(name):
             for number in range(20):
-                with self.duo.locked():
+                with self.duo.locked(self.folder):
                     self.duo.append_record(log, brief=f"{name}-{number}", answer="字" * 5000)
 
         threads = [threading.Thread(target=write, args=(name,)) for name in "abcd"]

@@ -116,21 +116,23 @@ def is_session(name):
 
 
 @contextmanager
-def locked():
-    """Let one duo process at a time read or change the state, or start Claude."""
+def locked(folder, wait=None):
+    """Let one duo process at a time read or change a conversation's state, or start Claude for it."""
     STATE.mkdir(parents=True, exist_ok=True)
     path = STATE / "lock"
     if linked(path):
         raise ValueError("unsafe lock")
+    # Each conversation locks its own byte of one empty file, so that none waits for another.
+    position = UUID(folder.name).int % 2**30
     with path.open("a+b") as handle:
-        deadline = time.monotonic() + LOCK_SECONDS
+        deadline = time.monotonic() + (LOCK_SECONDS if wait is None else wait)
         while True:
             try:
                 if os.name == "nt":
-                    handle.seek(0)
+                    handle.seek(position)
                     msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
                 else:
-                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.lockf(handle, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, position)
                 break
             except OSError as exc:
                 if time.monotonic() > deadline:
@@ -140,7 +142,7 @@ def locked():
             yield
         finally:
             if os.name == "nt":
-                handle.seek(0)
+                handle.seek(position)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
@@ -183,9 +185,14 @@ def active_number(folder):
     numbers = []
     for path in reversed(places(folder)):  # an old marker is only deleted once its folder exists
         try:
-            numbers = [str(path.stat().st_ino)]
+            number = str(path.stat().st_ino)
+            if path == folder:
+                # Another program can create this folder again by saving a file in work after duo
+                # was turned off. Only duo itself creates the log.
+                (folder / STATE_FILES[0]).stat()
         except FileNotFoundError:
             continue
+        numbers = [number]
     # A folder made from an old marker keeps that marker's number, see migrate().
     numbers += [name.removesuffix(".old") for name in names(folder) if name.endswith(".old")]
     if numbers and not any(off_marker(folder, number).exists() for number in numbers):
@@ -250,11 +257,10 @@ def remove_session(folder, tries=10):
 
 
 def tidy(folder, tries=1):
-    """With the lock held, finish turning off, move old markers and delete expired data."""
+    """With the lock held, finish turning off, or convert the marker of an old version."""
     if not active_number(folder):
         remove_session(folder, tries)
-    migrate()
-    cleanup(folder)
+    migrate(folder)
 
 
 def unchanged(folder, bound):
@@ -272,7 +278,7 @@ def turn_off(folder, bound):
         STATE.mkdir(parents=True, exist_ok=True)
         if was_on:
             off_marker(folder, number).touch()  # takes effect at once
-        with locked():
+        with locked(folder):
             # Also a unique one, which stops commands that are about to turn duo on. Never while a
             # newer activation is on, because its commands would take that for being turned off.
             if not activation(folder)[0]:
@@ -308,48 +314,54 @@ def is_known():
     return STATE.is_dir() or LEGACY.is_dir()
 
 
-def migrate():
-    if not LEGACY.is_dir() or legacy_linked():
+def migrate(folder):
+    """With the lock held, turn the marker of an old version into a folder."""
+    old = LEGACY / folder.name
+    if legacy_linked() or linked(old) or not old.is_file():
         return
-    for old in LEGACY.iterdir():
-        folder = STATE / old.name.lower()
-        if not is_session(old.name) or linked(old) or not old.is_file():
-            continue
-        try:
-            number = old.stat().st_ino
-            # Convert it only once. It can still be here later because another program has it open.
-            if not folder.exists() and not off_marker(folder, number).exists():
-                # Prepared under another name, so that others never see it half done.
-                new = folder.with_name(f"{folder.name}.{uuid4().hex}.new")
-                new.mkdir()
-                (new / f"{number}.old").touch()
-                new.rename(folder)
-                initialize(folder, create=False)
-            if active_number(folder):
-                old.unlink()
-            else:
-                remove_session(folder, tries=1)
-        except (OSError, ValueError):
-            continue
     try:
-        LEGACY.rmdir()
-    except OSError:
-        pass  # leave unrecognized files untouched
+        number = old.stat().st_ino
+        # Convert it only once. It can still be here later because another program has it open.
+        if not folder.exists() and not off_marker(folder, number).exists():
+            # Prepared under another name, so that others never see it half done.
+            new = folder.with_name(f"{folder.name}.{uuid4().hex}.new")
+            new.mkdir()
+            (new / f"{number}.old").touch()
+            new.rename(folder)
+            initialize(folder, create=False)
+        if active_number(folder):
+            old.unlink()
+        else:
+            remove_session(folder, tries=1)
+    except (OSError, ValueError):
+        pass  # the next run tries again
 
 
 def cleanup(current):
+    """Tidy up other conversations. Without a lock held, so that no conversation waits for this."""
     # Markers stay, so that a command held up for days still finds that duo was turned off.
     cutoff = time.time() - 7 * 86400
-    deadline = time.monotonic() + 1  # other conversations wait for the lock, the next run goes on
-    for folder in STATE.iterdir():
-        if time.monotonic() > deadline:
-            return
-        try:
-            if (is_session(folder.name) and folder != current and not linked(folder) and folder.is_dir()
-                    and (not active_number(folder) or stale(folder, cutoff))):
-                remove_session(folder, tries=1)
-        except OSError:
-            continue  # files still in use are retried on the next run
+
+    def unused(folder):
+        return folder.is_dir() and (not active_number(folder) or stale(folder, cutoff))
+
+    try:
+        old = [] if legacy_linked() or not LEGACY.is_dir() else list(LEGACY.iterdir())
+        for folder in (*(STATE / path.name.lower() for path in old), *STATE.iterdir()):
+            try:
+                if not is_session(folder.name) or folder == current or linked(folder):
+                    continue
+                if (LEGACY / folder.name).is_file() or unused(folder):
+                    with locked(folder, wait=0):
+                        migrate(folder)
+                        if unused(folder):  # still, now that its own commands cannot change it
+                            remove_session(folder, tries=1)
+            except (OSError, ValueError):
+                continue  # in use, so the next run tries again
+        if old:
+            LEGACY.rmdir()
+    except OSError:
+        pass  # never used here, or unrecognized files, which stay untouched
 
 
 def desktop_path():
@@ -393,14 +405,14 @@ def hook(event, folder, bound):
     elif not start and not bound[0]:
         try:
             if is_known():
-                with locked():
+                with locked(folder):
                     tidy(folder)
         except OSError:
             pass  # nothing to record, so the next run can tidy up
         return
     else:
         masked = redact(prompt)
-        with locked():
+        with locked(folder):
             if not unchanged(folder, bound):
                 return {"systemMessage": CHANGED, "hookSpecificOutput": {
                     "hookEventName": "UserPromptSubmit", "additionalContext": CHANGED}}
@@ -621,14 +633,14 @@ def check_update(folder, current):
     """Return the result and whether this call ran the check, or None if duo was turned off."""
     # The first call of an activation creates this file, so an interrupted check is not repeated.
     checked = folder / "update.txt"
-    with locked():
+    with locked(folder):
         if activation(folder) != current:
             return None
         if checked.exists():
             return checked.read_text(encoding="utf-8"), False
         checked.write_text(UNFINISHED, encoding="utf-8")
     update = update_claude()
-    with locked():
+    with locked(folder):
         if activation(folder) != current:
             return None
         checked.write_text(update, encoding="utf-8")
@@ -671,7 +683,7 @@ def consult(brief, project, folder, current, update):
         settings = Path(clean) / "settings.json"
         settings.write_text(json.dumps({"disableAllHooks": True, "permissions": {"deny": deny}},
                                        ensure_ascii=False), encoding="utf-8")
-        with locked():
+        with locked(folder):
             if activation(folder) != current:
                 return solo(CLOSED)
             messages, rounds = read_log(folder / "messages.jsonl"), read_log(folder / "rounds.jsonl")
@@ -694,7 +706,7 @@ def consult(brief, project, folder, current, update):
                "--tools", "WebSearch,WebFetch,Read,Glob,Grep", "--allowedTools", "WebSearch,WebFetch",
                "--add-dir", work, "--settings", settings, "--append-system-prompt", REVIEWER]
         # duo may have been turned off or restarted during the login check, scan or Git check.
-        with locked():
+        with locked(folder):
             if activation(folder) != current:
                 return solo(CLOSED)
             # A file, so that Claude already has all of it when it starts. The system deletes it
@@ -771,15 +783,16 @@ def main():
         if args.action == "off":
             return {"active": None, "notice": UNCONFIRMED}
         raise
-    if args.action == "hook":
-        return hook(event, folder, bound)
-    if args.action == "off":
-        return turn_off(folder, bound)
+    if args.action in ("hook", "off"):
+        result = hook(event, folder, bound) if args.action == "hook" else turn_off(folder, bound)
+        cleanup(folder)  # last, because Codex stops a hook that takes more than 5 seconds
+        return result
     inactive = solo("本對話未啟用") if args.action == "ask" else {"active": False}
     if args.action != "on" and not is_known():
         return inactive
     prompt = "" if args.action != "on" or sys.stdin.isatty() else redact(sys.stdin.read())
-    with locked():
+    cleanup(folder)
+    with locked(folder):
         same = unchanged(folder, bound)
         active = activation(folder)[0]
         if args.action == "ask" and not same:
@@ -818,7 +831,7 @@ def main():
     if result["mode"] == "claude":
         masked = {"brief": redact(brief), "answer": redact(result["answer"])}
         try:
-            with locked():
+            with locked(folder):
                 if activation(folder) == current:
                     append_record(folder / "rounds.jsonl", **masked)
         except OSError:
@@ -826,7 +839,7 @@ def main():
     if changed(folder, current):  # drops a reply that arrived just as duo was turned off
         result = solo(STOPPED)
         try:
-            with locked():
+            with locked(folder):
                 tidy(folder)  # this call may have kept files in use
         except OSError:
             pass  # the next run tries again

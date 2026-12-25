@@ -130,6 +130,7 @@ class ThreadStateTests(unittest.TestCase):
     def test_off_removes_all_files_only_for_current_thread(self):
         other = self.state.parent / str(uuid4())
         other.mkdir(parents=True)
+        (other / "messages.jsonl").touch()
         for command in ("關閉雙重 AI協作", "$duo off", "off"):
             with self.subTest(command=command):
                 self.submit("$duo 開始")
