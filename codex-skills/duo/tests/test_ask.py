@@ -119,7 +119,7 @@ class AskTests(unittest.TestCase):
                      ".ssh/**", ".aws/**", ".git/**", "*credentials*.json", "secrets/**",
                      "auth.json", ".codex/**", ".claude/**", ".duo/*/rounds.jsonl",
                      ".duo/*/messages.jsonl", ".duo/*/cwd.txt", ".duo/*/session_id.txt",
-                     ".duo/*/update.txt"):
+                     ".duo/*/update-*.txt"):
             self.assertIn(f"Read(//**/{name})", deny)
         session_id = (self.folder / "session_id.txt").read_text(encoding="ascii")
         self.assertNotIn(session_id, request["input"])
@@ -206,7 +206,20 @@ class AskTests(unittest.TestCase):
         for brief in ("第一輪", "第二輪"):
             self.assertIsNone(self.call("ask", brief)["used_latest_opus"])
         with patch.dict(os.environ, DUO_TEST_ALIAS="newer-opus"):
-            self.assertIs(self.call("ask", "第三輪")["used_latest_opus"], False)
+            self.assertIsNone(self.call("ask", "第三輪")["used_latest_opus"])
+
+    def test_second_call_during_the_update_does_not_update_again(self):
+        def meanwhile():
+            self.winget = lambda: self.fail("updated twice")
+            other = self.call("ask", "同時送出")
+            self.assertEqual((other["mode"], other["claude_code_update"], other["used_latest_opus"]),
+                             ("claude", "更新檢查未完成", None))
+            return 0
+
+        self.winget = meanwhile
+        self.assertEqual(self.call("ask", "第一輪")["claude_code_update"], "已更新到最新版")
+        self.assertIs(self.call("ask", "第二輪")["used_latest_opus"], True)
+        self.assertEqual(self.updates, 1)
 
     def test_closing_or_restarting_during_the_update_never_sends(self):
         def close():
@@ -224,6 +237,9 @@ class AskTests(unittest.TestCase):
             with patch.object(self.duo, "consult") as consult:
                 self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
             consult.assert_not_called()
+        # The new activation still runs its own check.
+        self.winget = lambda: 0x8A15002B
+        self.assertEqual(self.call("ask", "新簡報")["claude_code_update"], "已是最新版")
 
     def test_restarting_before_the_request_never_mixes_two_sessions(self):
         def restart(*args):
@@ -337,7 +353,9 @@ class AskTests(unittest.TestCase):
 
     def test_long_text_does_not_exhaust_the_scan(self):
         for text in ("eyJ" * 100_000, "eyJ" * 100_000 + ".x",
-                     '# token = "xxxxxxxx"\n' * 40_000, 'token = "your' + "-key" * 75_000 + '1"'):
+                     '# token = "xxxxxxxx"\n' * 40_000, 'token = "your' + "-key" * 75_000 + '1"',
+                     ('token = "xxxxxxxx"' + "\n" * 20) * 30_000, '# token="xxxxxxxx" ' * 50_000,
+                     ('# token="xxxxxxxx" ' * 10 + "\n") * 5_000, 'token="xxxxxxxx",' * 60_000, 'token = "xxxxxxxx"\n' + " " * 1_000_000):
             started = time.perf_counter()
             self.duo.contains_secret(text)
             self.duo.redact(text)
@@ -345,8 +363,10 @@ class AskTests(unittest.TestCase):
 
     def test_keys_joined_together_are_all_masked(self):
         pem = "-----BEGIN " "PRIVATE KEY-----\nabc\n-----END " "PRIVATE KEY-----"
-        self.assertEqual(self.duo.redact(pem + "eyJ" + "x" * 12 + ".payload.signature"),
-                         "[已遮蔽][已遮蔽]")
+        jwt = "eyJ" + "x" * 12 + ".payload.signature"
+        for text in (pem + jwt, pem + "eyJ12345678.a." + TOKEN, pem + TOKEN):
+            self.assertEqual(self.duo.redact(text), "[已遮蔽][已遮蔽]")
+        self.assertNotIn("abc", self.duo.redact(jwt + pem))
 
     def test_code_and_placeholders_are_neither_blocked_nor_masked(self):
         examples = (
@@ -376,18 +396,32 @@ class AskTests(unittest.TestCase):
             '{"api_key": "YOUR_API_KEY", "region": "tw"}',
             'client_secret = "YOUR_CLIENT_SECRET"  # replace this',
             '使用 `token = "your-token-here"` 測試',
-            '+password = "********"\n+retries = 3',
-            '+password = "********"\n\\ No newline at end of file',
+            '{"token":"xxxxxxxx","user":"web"}',
+            '[{"token":"xxxxxxxx"},{"token":"xxxxxxxx"}]',
+            '{user:"web",token:"xxxxxxxx",port:1}',
+            'token = "Bearer YOUR_API_KEY"',
+            'password = "xxxxxxxx"\r\nhost = "db"\r\n',
+            'PASSWORD="xxxxxxxx"\n\n# Database\n# host\nHOST="db"',
+            '- password: "xxxxxxxx"\n- name: web',
+            'users:\n  - password: "xxxxxxxx"\n  - name: web',
+            'password = "xxxxxxxx"\n\n[server]\nport = 1',
+            'if test:\n    password = "xxxxxxxx"\nelse:\n    password = read()',
+            'password = "xxxxxxxx"\n\n@app.get("/")',
+            '$password = "xxxxxxxx"\n$user = "web"',
+            '<input password="xxxxxxxx"\n  name="login"/>',
+            'const password = "xxxxxxxx"\n// done',
+            'password = "xxxxxxxx"\n接著執行測試',
         )
         for i, example in enumerate(examples):
             with self.subTest(example=example):
                 self.assertEqual(self.duo.redact(example), example)
-                (self.project / f"code{i}.txt").write_text(example, encoding="utf-8")
+                (self.project / f"code{i}.txt").write_bytes(example.encode("utf-8"))
         self.assertEqual(self.duo.scan([self.project]), ([], []))
         self.submit("\n".join(examples))
         request = self.ask()
+        sent = request["input"].replace("\r\n", "\n")
         for example in examples:
-            self.assertIn(example, request["input"])
+            self.assertIn(example.replace("\r\n", "\n"), sent)
 
     def test_json_bearer_credential_is_detected_without_masking_references(self):
         header = json.dumps({"Authorization": "Bearer abcdefgh1234"})
@@ -413,6 +447,8 @@ class AskTests(unittest.TestCase):
             ("password", "Your summer in Lisbon"),
             ("api_key", "YOUR_API_KEY_ZtPrVNoFqRlsWuid"),
             ("api_key", "YOUR_API_KEY" + TOKEN),
+            ("password", "Bearer Blue6#x"),
+            ("password", "Bearer YOUR_API_KEY"),
         )
         for i, (field, value) in enumerate(examples):
             with self.subTest(field=field):
@@ -431,12 +467,30 @@ class AskTests(unittest.TestCase):
                 'login(password="xxxxxxxx"  # note\n      "TeaF0rest!85")',
                 'login(password="xxxxxxxx"\n\n      # note\n      "TeaF0rest!85")',
                 'password = "xxxxxxxx" // note\n    + "TeaF0rest!85"',
+                'login(password="xxxxxxxx"\r\n      "TeaF0rest!85")',
+                'login(password="xxxxxxxx"\n      f"TeaF0rest!85")',
+                'login(password="xxxxxxxx"\n      u8R"(TeaF0rest!85)")',
+                'login(password="xxxxxxxx"\n      /* note */\n      "TeaF0rest!85")',
+                'login(password="xxxxxxxx"\n      -- note\n      "TeaF0rest!85")',
+                'login(password="xxxxxxxx"' + "\n" * 60 + '      "TeaF0rest!85")',
+                'login(password="xxxxxxxx"\n' + "# note\n" * 60 + '      "TeaF0rest!85")',
+                'login(password="xxxxxxxx"\n      or "TeaF0rest!85")',
+                'password = "xxxxxxxx"\n    || "TeaF0rest!85"',
+                'password = "xxxxxxxx" +\n    $"TeaF0rest!85"',
+                'password = "xxxxxxxx"\n    ("TeaF0rest!85")',
+                'login(password="xxxxxxxx"\n      /* note */ + "TeaF0rest!85")',
+                'PASSWORD="xxxxxxxx"#TeaF0rest!85',
+                'PASSWORD="xxxxxxxx"//TeaF0rest!85',
+                'PASSWORD="xxxxxxxx",TeaF0rest!85',
+                'PASSWORD="xxxxxxxx"}TeaF0rest!85',
+                'password = "xxxxxxxx" #' + "a" * 300 + '\n    "TeaF0rest!85"',
+                ' login(password="xxxxxxxx"\n-  )\n+  "TeaF0rest!85")',
                 "password: 'your-token-here''S3crEt99!'",
                 "PASSWORD='********'Raven7!",
                 'password = "********" or "TeaF0rest!85"')):
             with self.subTest(source=source):
                 path = self.project / f"joined{i}.txt"
-                path.write_text(source, encoding="utf-8")
+                path.write_bytes(source.encode("utf-8"))
                 self.assertIn(path, self.duo.scan([self.project])[0])
 
     def test_git_project_only_blocks_the_hardcoded_key(self):

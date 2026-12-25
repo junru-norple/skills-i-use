@@ -31,23 +31,24 @@ SCAN_SECONDS = 20
 MAX_FILE_BYTES = 1024 * 1024
 MASK = "[已遮蔽]"
 SESSION_FILE = "session_id.txt"
-UPDATE_FILE = "update.txt"
-STATE_FILES = ("messages.jsonl", "rounds.jsonl", "cwd.txt", SESSION_FILE, UPDATE_FILE)
+STATE_FILES = ("messages.jsonl", "rounds.jsonl", "cwd.txt", SESSION_FILE)
 UPDATED = ("已更新到最新版", "已是最新版")
+UNFINISHED = "更新檢查未完成"
 
+# Masked before the other keys, because a key can directly follow or precede it.
+PEM = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PRIVATE KEY-----|\Z)")
 # These signatures are meaningful even outside a credential assignment.
 SECRET = re.compile(
     # A JWT is tried once per run of token characters, so long text cannot stall the scan.
     r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]++\.[A-Za-z0-9_-]++\.[A-Za-z0-9_-])"
     r"[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"
-    r"|-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PRIVATE KEY-----|\Z)"
     r"|(?<![a-zA-Z0-9])(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|glpat-|hf_|sk_live_|rk_live_|sk_test_)"
     r"[A-Za-z0-9_-]{16,}"
     r"|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}"
 )
 QUOTED_FIELD = re.compile(
     r"(?P<label>(?:\b|_)(?:api[_-]?key|access[_-]?key(?:[_-]?id)?|"
-    r"secret(?:[_-]?access)?[_-]?key|client[_-]?secret|password|passwd|token|secret|"
+    r"secret(?:[_-]?access)?[_-]?key|client[_-]?secret|(?P<password>password|passwd)|token|secret|"
     r"(?P<auth>authorization))"
     r"""['"]?[ \t]*[:=][ \t]*)"""
     r"""(?P<literal>"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*')""", re.I
@@ -64,13 +65,20 @@ PLACEHOLDER = re.compile(
     r"your[-_](?:(?:api|access|auth|client|secret)[-_])?(?:key|token|secret|password)(?:[-_]here)?"
     r"|x+|\*+", re.I
 )
-# What may follow a placeholder that is the entire value. Anything else, such as
-# "xxxxxxxx" + "real" or 'xxxxxxxx'real, may join it to a secret. The next line
-# counts too, after skipping up to 20 blank or comment lines. The optional sign
-# is a Git diff marker.
+# What proves that a placeholder is the entire value: a closing mark, the end of the
+# text, or a next line that starts something else, after at most 20 blank or comment
+# lines. Everything unlisted counts as text joined to the placeholder, such as
+# "xxxxxxxx" + "real", f"real" on the next line or "xxxxxxxx"#real in a shell.
+# The length limits keep a crafted line from stalling the scan.
+SPACE = r"[ \t]{0,200}+"
+COMMENT = r"(?:#|//)[^\r\n]{0,200}+"
 VALUE_END = re.compile(
-    r"[ \t]*(?:[,;)\]}`>]|/>|(?:(?:#|//)[^\r\n]*)?(?:\Z|\r?\n"
-    r"(?!(?:[+\- ]?+[ \t]*(?:(?:#|//)[^\r\n]*)?\r?\n){0,20}+[+\- ]?+[ \t]*[\"'+.])))"
+    SPACE + r"(?:[;)>]|/>|`(?![A-Za-z0-9])|[\]}](?=\Z|[\s,;)\]}>`]|[\"'](?!\w))"
+    r"|,(?=\Z|[\s)\]}]|[\"']?[\w.-]+[\"']?[ \t]*[:=])"
+    r"|(?:(?<=[ \t])" + COMMENT + r")?+(?:\Z|\r?\n"
+    r"(?:" + SPACE + r"(?:" + COMMENT + r")?+\r?\n){0,20}+" + SPACE + r"(?:" + COMMENT + r")?+"
+    r"(?:\Z|[)\]{},;]|```|</?\w|\[+\w|(?:-[ \t]+)?[@$]?"
+    r"(?!(?:(?:or|and|else)[ \t]+)?\w{0,3}[\"'])\w)))"
 )
 # Preserve masking for explicit wire credentials without making a generic
 # unquoted assignment or an HTTP example a reason to deny an entire file.
@@ -80,30 +88,34 @@ WIRE_VALUE = re.compile(
 )
 
 
-def looks_secret(value, *, require_bearer=False, whole=True):
+def looks_secret(value, *, require_bearer=False, password=False, whole=True):
     value = value.strip()
     bearer = re.match(r"bearer[ \t]+", value, re.I)
-    if bearer:
-        value = value[bearer.end():]
-    elif require_bearer:
+    if require_bearer and not bearer:
         return False
-    return (len(value) >= 8 and not REFERENCE.fullmatch(value)
+    token = value[bearer.end():] if bearer else value
+    if not password:  # "Bearer " can be part of a password, but not of a token
+        value = token
+    return (len(value) >= 8 and not REFERENCE.fullmatch(token)
             and not (whole and PLACEHOLDER.fullmatch(value)))
 
 
-def secret_field(match):
+def secret_field(match, placeholders=True):
     return looks_secret(match["literal"][1:-1], require_bearer=bool(match["auth"]),
-                        whole=bool(VALUE_END.match(match.string, match.end())))
+                        password=bool(match["password"]),
+                        whole=placeholders and bool(VALUE_END.match(match.string, match.end())))
 
 
 def contains_secret(text):
-    return bool(SECRET.search(text)) or any(map(secret_field, QUOTED_FIELD.finditer(text)))
+    return (bool(PEM.search(text) or SECRET.search(text))
+            or any(map(secret_field, QUOTED_FIELD.finditer(text))))
 
 
-def redact(text):
+def redact(text, *, placeholders=True):
+    """Mask credentials. Pass placeholders=False to mask documentation placeholders too."""
     def replace_field(match):
         literal = match["literal"]
-        if not secret_field(match):
+        if not secret_field(match, placeholders):
             return match[0]
         return match["label"] + literal[0] + MASK + literal[0]
 
@@ -112,8 +124,7 @@ def redact(text):
 
     text = QUOTED_FIELD.sub(replace_field, text)
     text = WIRE_VALUE.sub(replace_wire, text)
-    # Twice, because masking one key can reveal the start of another joined to it.
-    return SECRET.sub(MASK, SECRET.sub(MASK, text))
+    return SECRET.sub(MASK, PEM.sub(MASK, text))
 
 
 def linked(path):
@@ -328,7 +339,8 @@ def git_context(project):
                          + stat.decode("utf-8", "replace"))
             else:
                 delta = "git diff HEAD\n" + (diff.decode("utf-8", "replace") or "（無）")
-        return redact(delta + "\n未追蹤檔案\n" + listing)
+        # Removed and added lines alternate in a diff, so where a value ends is unclear.
+        return redact(delta + "\n未追蹤檔案\n" + listing, placeholders=False)
     except (OSError, subprocess.SubprocessError):
         return "無法取得完整 Git 資訊，請直接讀取相關檔案。"
 
@@ -450,11 +462,9 @@ def used_latest_opus(alias, models, update):
     None means unconfirmed. Organization limits or a custom alias setting can point
     `opus` at an older version, which this cannot detect.
     """
-    if not alias or not models:
+    if update not in UPDATED or not alias or not models:
         return None
-    if alias not in models or "opus" not in alias:
-        return False
-    return True if update in UPDATED else None
+    return alias in models and "opus" in alias
 
 
 def consult(brief, project, folder, session_id, update):
@@ -476,7 +486,7 @@ def consult(brief, project, folder, session_id, update):
 
         blocked, notices = scan([project, work] if project else [work])
         deny = [f"Read(//**/{p})" for p in DENIED]
-        deny.extend(f"Read(//**/.duo/*/{p})" for p in STATE_FILES)
+        deny.extend(f"Read(//**/.duo/*/{p})" for p in (*STATE_FILES, "update-*.txt"))
         deny.extend(read_rule(path) for path in blocked)
         # A file avoids the Windows command length limit on large deny lists.
         settings = Path(clean) / "settings.json"
@@ -572,12 +582,17 @@ def main():
         brief = sys.stdin.read()
         if not same_session(folder, session_id):
             return solo(CLOSED)
-        checked = folder / UPDATE_FILE
-        update = checked.read_text(encoding="utf-8")
-        first = not update
+        # Only one call can create this file, so the check runs once per activation, even if
+        # it is interrupted. The name keeps an old call from touching a newer activation.
+        checked = folder / f"update-{session_id}.txt"
+        try:
+            with checked.open("x", encoding="utf-8") as claim:
+                claim.write(UNFINISHED)
+            first = True
+        except FileExistsError:
+            first = False
+            update = checked.read_text(encoding="utf-8") or UNFINISHED
         if first:
-            # Recorded before WinGet starts, so an interrupted check is not repeated either.
-            checked.write_text("更新檢查未完成", encoding="utf-8")
             update = update_claude()
             if not same_session(folder, session_id):
                 return solo(CLOSED)
