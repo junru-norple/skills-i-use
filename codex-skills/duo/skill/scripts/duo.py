@@ -364,8 +364,11 @@ def migrate():
             number = old.stat().st_ino
             # Convert it only once. It can still be here later because another program has it open.
             if not folder.exists() and not off_marker(folder, number).exists():
-                folder.mkdir()
-                (folder / f"{number}.old").touch()
+                new = folder.with_name(f"{folder.name}.new")  # so that others never see it half done
+                shutil.rmtree(new, ignore_errors=True)
+                new.mkdir()
+                (new / f"{number}.old").touch()
+                new.rename(folder)
                 initialize(folder, create=False)
             if activation(folder)[0]:
                 old.unlink()
@@ -380,17 +383,12 @@ def migrate():
 
 
 def cleanup(current):
+    # Markers stay, so that a command held up for days still finds that duo was turned off.
     cutoff = time.time() - 7 * 86400
-    for path in STATE.iterdir():
-        folder = STATE / path.name.partition(".")[0]
+    for folder in STATE.iterdir():
         try:
-            if not is_session(folder.name):
-                continue
-            if path.suffix == ".off":
-                if path.lstat().st_mtime < cutoff and not leftovers(folder):
-                    path.unlink()
-            elif path == folder != current and not linked(folder) and folder.is_dir() and (
-                    not activation(folder)[0] or stale(folder, cutoff)):
+            if (is_session(folder.name) and folder != current and not linked(folder) and folder.is_dir()
+                    and (not activation(folder)[0] or stale(folder, cutoff))):
                 remove_session(folder, tries=1)
         except OSError:
             continue  # files still in use are retried on the next run
@@ -849,6 +847,7 @@ def main():
         with locked():
             if activation(folder) != current:
                 tidy(folder)  # this call may have kept files in use
+                result = solo(STOPPED)
             elif result["mode"] == "claude":
                 append_record(folder / "rounds.jsonl", brief=brief, answer=result["answer"])
     except OSError:

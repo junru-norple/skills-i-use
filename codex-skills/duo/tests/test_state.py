@@ -158,12 +158,11 @@ class ThreadStateTests(unittest.TestCase):
             for item in (log, path):
                 os.utime(item, (stamp, stamp))
         (edited / "messages.jsonl").touch()
-        markers = [self.state.parent / f"{uuid4()}.1.off" for _ in range(2)]
-        for marker, age in zip(markers, (8, 6)):
-            marker.touch()
-            os.utime(marker, (time.time() - age * 86400,) * 2)
+        marker = self.state.parent / f"{uuid4()}.1.off"
+        marker.touch()
+        os.utime(marker, (time.time() - 8 * 86400,) * 2)
         self.assertTrue(self.cli("status")["active"])
-        self.assertEqual([marker.exists() for marker in markers], [False, True])
+        self.assertTrue(marker.exists())
         self.assertFalse(expired.exists())
         self.assertTrue(recent.is_dir())
         self.assertTrue(edited.is_dir())

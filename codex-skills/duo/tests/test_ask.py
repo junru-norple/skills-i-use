@@ -345,7 +345,7 @@ class AskTests(unittest.TestCase):
                     result = self.call("ask", "舊簡報")
                     if count[0] < turn:
                         break
-                    self.assertEqual(result["mode"] == "claude", self.capture.exists(), result)
+                    self.assertEqual(result["mode"], "codex-only", result)
                     launched.append((change, earlier, self.capture.exists()))
                     self.capture.unlink(missing_ok=True)
                     self.assertEqual(self.folder.exists(), change is reopen)
@@ -354,7 +354,7 @@ class AskTests(unittest.TestCase):
                         self.assertFalse((self.folder / "update.txt").exists())
                         self.assertNotIn("上一輪", self.ask("新簡報")["input"])
                 off()
-        # Only a change after Claude started can still return an answer, and it is not logged.
+        # Only a change after Claude started comes too late to stop the request. The reply is dropped.
         # The first call of an activation also stores the update result.
         for change in (off, reopen):
             for earlier, steps in ((False, 5), (True, 4)):
@@ -387,6 +387,13 @@ class AskTests(unittest.TestCase):
     def reopen(self):
         self.submit("$duo 新原話")
         (self.work / "draft.txt").write_text("新稿", encoding="utf-8")
+
+    def wait_eight_days(self):
+        """Another conversation then runs, which cleans up expired data."""
+        for path in self.folder.parent.rglob("*"):
+            os.utime(path, (time.time() - 8 * 86400,) * 2)
+        with patch.dict(os.environ, CODEX_THREAD_ID=str(uuid4())):
+            self.call("status", "")
 
     def old_marker(self):
         """Replace the current state with what older versions left for an active conversation."""
@@ -422,7 +429,7 @@ class AskTests(unittest.TestCase):
                     self.submit("$duo 任務")
                 if before == "old marker":
                     self.old_marker()
-                real, held = self.duo.activation, [self.off, self.reopen]
+                real, held = self.duo.activation, [self.off, self.wait_eight_days, self.reopen]
 
                 def activation(folder):
                     changes = held[:]
@@ -547,6 +554,20 @@ class AskTests(unittest.TestCase):
         self.old_marker()
         self.late(self.commands()["ask"], lambda: self.call("status", ""))
         self.assertTrue(self.capture.exists())
+
+    def test_a_converted_folder_only_appears_once_it_has_the_old_number(self):
+        real, seen = Path.touch, []
+        number = self.old_marker().stat().st_ino
+
+        def touch(path, *args, **kwargs):
+            real(path, *args, **kwargs)
+            if path.suffix == ".old":
+                seen.append((path.stem, self.folder.exists()))
+
+        with patch.object(Path, "touch", touch):
+            self.assertTrue(self.call("status", "")["active"])
+        self.assertEqual(seen, [(str(number), False)])
+        self.assertEqual(self.duo.activation(self.folder), (True, str(number)))
 
     def test_turning_off_while_an_old_marker_is_converted(self):
         real = self.duo.initialize
