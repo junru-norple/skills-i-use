@@ -43,14 +43,19 @@ UPDATED = ("已更新到最新版", "已是最新版")
 UNFINISHED = "更新檢查未完成"
 
 # These signatures are meaningful even outside a credential assignment.
-PEM = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PRIVATE KEY-----|\Z)")
-# Also matches text that only starts like a JWT, to pass over it once. Long text cannot stall the scan.
+PEM = r"-----BEGIN [\w ]*PRIVATE KEY-----"
+BEGIN = re.compile("(?=(" + PEM + "))")
+END = re.compile(r"-----END [\w ]*PRIVATE KEY-----")
+# Also matches text that only starts like a JWT, to pass over it once.
 JWT = re.compile(r"eyJ(?:(?P<jwt>[A-Za-z0-9_-]{8,}+(?:\.[A-Za-z0-9_-]++){2}[A-Za-z0-9_.-]*+)|[A-Za-z0-9_-]*+)")
 SECRET = re.compile(
     r"(?<![a-zA-Z0-9])(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|glpat-|hf_|sk_live_|rk_live_|sk_test_)"
     r"[A-Za-z0-9_-]{16,}"
     r"|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}"
 )
+# All of them at once, so that a file scan stops at the first key.
+ANY_KEY = re.compile(PEM + "|" + SECRET.pattern +
+                     r"|eyJ(?:[A-Za-z0-9_-]{8,}+\.[A-Za-z0-9_-]++\.[A-Za-z0-9_-]|(?P<long>[A-Za-z0-9_-]{256,}+))")
 QUOTED_FIELD = re.compile(
     r"(?P<label>(?:\b|_)(?:api[_-]?key|access[_-]?key(?:[_-]?id)?|"
     r"secret(?:[_-]?access)?[_-]?key|client[_-]?secret|(?P<password>password|passwd)|token|secret|"
@@ -68,7 +73,7 @@ REFERENCE = re.compile(
 # unquoted assignment or an HTTP example a reason to deny an entire file.
 WIRE_VALUE = re.compile(
     r"(?P<label>\b(?:authorization[ \t]*:[ \t]*bearer[ \t]+|aws_secret_access_key[ \t]*=[ \t]*))"
-    r"(?P<value>[A-Za-z0-9._~+/=-]{8,}(?=$|[\s,;\"'])|\*{8,})", re.I
+    r"(?P<value>[A-Za-z0-9._~+/=-]{8,}(?=$|[\s,;\"'*])|\*{8,})", re.I
 )
 
 
@@ -83,16 +88,31 @@ def secret_field(match):
 
 
 def contains_secret(text):
-    return (bool(PEM.search(text)) or any(m["jwt"] for m in JWT.finditer(text)) or bool(SECRET.search(text))
-            or any(map(secret_field, QUOTED_FIELD.finditer(text))))
+    start = 0
+    while found := ANY_KEY.search(text, start):
+        # A long run that is not a JWT is read only once more, so it cannot stall the scan.
+        if not found["long"] or SECRET.search(text, *found.span()):
+            return True
+        start = found.end() - len("-----BEGIN")
+    return any(map(secret_field, QUOTED_FIELD.finditer(text)))
+
+
+def private_keys(text):
+    """Find each BEGIN line up to the next END line, even if two lines share their dashes."""
+    covered = -1
+    for begin in BEGIN.finditer(text):
+        if begin.end(1) > covered:
+            end = END.search(text, begin.end(1))
+            covered, stop = end.span() if end else (len(text), len(text))
+            yield begin.start(), stop
 
 
 def mask(text):
     """Mask what any rule finds. All rules read the same text, so none hides a key from another."""
     # An END line that belongs to a wire credential does not end a private key.
-    wireless = WIRE_VALUE.sub(lambda m: m["label"] + " " * len(m["value"]), text)
-    spans = [m.span() for rule, view in ((PEM, text), (PEM, wireless), (SECRET, text)) for m in rule.finditer(view)]
-    spans += [m.span() for m in JWT.finditer(text) if m["jwt"]]
+    wireless = WIRE_VALUE.sub(lambda m: m["label"] + "\0" * len(m["value"]), text)
+    spans = [*private_keys(text), *private_keys(wireless)]
+    spans += [m.span() for m in SECRET.finditer(text)] + [m.span() for m in JWT.finditer(text) if m["jwt"]]
     spans += [m.span("value") for m in WIRE_VALUE.finditer(text) if not REFERENCE.fullmatch(m["value"])]
     parts, end = [], 0
     for start, stop in sorted(spans):
@@ -271,9 +291,11 @@ def turn_off(folder, bound):
         STATE.mkdir(parents=True, exist_ok=True)
         if was_on:
             off_marker(folder, number).touch()  # takes effect at once
-        # Also a unique one, which stops commands that are about to turn duo on.
-        off_marker(folder, uuid4().hex).touch()
         with locked():
+            # Also a unique one, which stops commands that are about to turn duo on. Never while a
+            # newer activation is on, because its commands would take that for being turned off.
+            if not activation(folder)[0]:
+                off_marker(folder, uuid4().hex).touch()
             tidy(folder, tries=10)
         finished = True
     except OSError:

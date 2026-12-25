@@ -462,6 +462,24 @@ class AskTests(unittest.TestCase):
                     self.assertEqual((self.work / "draft.txt").read_text(encoding="utf-8"), "新稿")
                     self.assertFalse(self.capture.exists())
 
+    def test_a_late_off_does_not_lose_a_message_after_reopening(self):
+        self.reopen()
+        stale, real, late = self.duo.activation(self.folder), self.duo.activation, []
+        self.off()
+        self.submit("$duo 新任務")
+
+        def activation(folder):
+            state = real(folder)
+            if not late:  # the new message has read that duo is on, then the old off goes on
+                late.append(None)
+                late[0] = self.duo.turn_off(folder, stale)
+            return state
+
+        with patch.object(self.duo, "activation", activation):
+            self.submit("第二則")
+        self.assertTrue(late[0]["active"])
+        self.assertIn("第二則", (self.folder / "messages.jsonl").read_text(encoding="utf-8"))
+
     def test_late_commands_never_turn_duo_on_again(self):
         for name, command in self.commands().items():
             for before, changes in (("on", [self.off]), ("off", [self.off]), ("off", [self.reopen, self.off])):
@@ -750,6 +768,7 @@ class AskTests(unittest.TestCase):
                      ('token = "xxxxxxxx"' + "\n" * 20) * 30_000, '# token="xxxxxxxx" ' * 50_000,
                      ('# token="xxxxxxxx" ' * 10 + "\n") * 5_000,
                      "eyJ" * 100_000 + ".x.[", "eyJ." * 250_000, "eyJ12345678.a.b." + "a." * 500_000,
+                     "eyJ_" * 250_000, "-----BEGIN " "PRIVATE KEY" * 1 + "-----" * 200_000,
                      ("[" + ",".join(['{"token":"xxxxxxxx"}'] * 95) + "]\n") * 500,
                      "[\n" + "".join('{"token":"xxxxxxxx"}\n,' + "".join(
                          " " * n + '{"token":"xxxxxxxx"},\n' for n in range(7)) for _ in range(5_000)) + "0]",
@@ -768,6 +787,11 @@ class AskTests(unittest.TestCase):
         self.assertEqual(self.duo.redact("AKIA" + "A" * 16 + TOKEN), "[已遮蔽][已遮蔽]")
         self.assertEqual(self.duo.redact(TOKEN + "eyJ12345678.a.eyJ12345678.p.s"), "[已遮蔽]")
         self.assertEqual(self.duo.redact("eyJ12345678.payload." + pem), "[已遮蔽]")
+        begin, end = pem.split("\nabc\n")
+        self.assertEqual(self.duo.redact("sk-12345678" + begin + end + begin[5:] + "Q7real852"), "[已遮蔽]")
+        for tail in (TOKEN, " " + begin, "-" + "AKIA" + "Q" * 16, begin):  # after a long run that is not a JWT
+            self.assertTrue(self.duo.contains_secret("eyJ" + "_x" * 200 + "-" + tail), tail)
+        self.assertFalse(self.duo.contains_secret("eyJ" + "_x" * 200 + "-----BEGIN"))
         # Each rule must find its key even if another one covers part of it.
         self.assertEqual(self.duo.redact("sk-12345678" + pem), "[已遮蔽]")
         for label in ("AWS_SECRET_ACCESS_KEY=", "Authorization: Bearer "):
@@ -778,7 +802,15 @@ class AskTests(unittest.TestCase):
             self.assertEqual(self.duo.redact(label + "********AWS_SECRET_ACCESS_KEY = Q7real852"),
                              label + "[已遮蔽]AWS_SECRET_ACCESS_KEY = [已遮蔽]")
 
+    def test_a_scan_stops_at_the_first_key_in_a_file(self):
+        for key in (TOKEN, "-----BEGIN " "PRIVATE KEY-----", "eyJ12345678.a.b"):
+            text = key + "\n" + "eyJ." * 250_000
+            started = time.perf_counter()
+            self.assertTrue(all(self.duo.contains_secret(text) for _ in range(100)))
+            self.assertLess(time.perf_counter() - started, 1)
+
     def test_wire_placeholders_are_masked_without_blocking_the_file(self):
+        self.assertEqual(self.duo.redact("**Authorization: Bearer DemoToken123**"), "**Authorization: Bearer [已遮蔽]**")
         for text in ("AWS_SECRET_ACCESS_KEY=xxxxxxxx'TeaF0rest!85'", 'AWS_SECRET_ACCESS_KEY=xxxxxxxx",x"',
                      '"Authorization: Bearer xxxxxxxx" "TeaF0rest!85"'):
             self.assertEqual(self.duo.redact(text), text.replace("xxxxxxxx", "[已遮蔽]"))
