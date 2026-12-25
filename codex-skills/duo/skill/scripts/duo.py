@@ -42,15 +42,12 @@ REPLY_SECONDS = 360
 UPDATED = ("已更新到最新版", "已是最新版")
 UNFINISHED = "更新檢查未完成"
 
-# Masked before the other keys, because a key can directly follow or precede it.
-PEM = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PRIVATE KEY-----|\Z)")
 # These signatures are meaningful even outside a credential assignment.
+PEM = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PRIVATE KEY-----|\Z)")
+# Also matches text that only starts like a JWT, to pass over it once. Long text cannot stall the scan.
+JWT = re.compile(r"eyJ(?:(?P<jwt>[A-Za-z0-9_-]{8,}+(?:\.[A-Za-z0-9_-]++){2}[A-Za-z0-9_.-]*+)|[A-Za-z0-9_-]*+)")
 SECRET = re.compile(
-    # A JWT is tried once per run of token characters, so long text cannot stall the scan.
-    # Its signature can be empty, with a private key that is already masked right after it.
-    r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]++\.[A-Za-z0-9_-]++\.(?:[A-Za-z0-9_-]|\[已遮蔽\]))"
-    r"[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]+)+\.(?:[A-Za-z0-9_-]+|(?=\[已遮蔽\]))"
-    r"|(?<![a-zA-Z0-9])(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|glpat-|hf_|sk_live_|rk_live_|sk_test_)"
+    r"(?<![a-zA-Z0-9])(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|glpat-|hf_|sk_live_|rk_live_|sk_test_)"
     r"[A-Za-z0-9_-]{16,}"
     r"|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}"
 )
@@ -71,7 +68,7 @@ REFERENCE = re.compile(
 # unquoted assignment or an HTTP example a reason to deny an entire file.
 WIRE_VALUE = re.compile(
     r"(?P<label>\b(?:authorization[ \t]*:[ \t]*bearer[ \t]+|aws_secret_access_key[ \t]*=[ \t]*))"
-    r"(?P<value>[A-Za-z0-9._~+/=*-]{8,})(?=$|[\s,;\"']|\[已遮蔽\])", re.I
+    r"(?P<value>[A-Za-z0-9._~+/=-]{8,}(?=$|[\s,;\"'])|\*{8,})", re.I
 )
 
 
@@ -86,7 +83,23 @@ def secret_field(match):
 
 
 def contains_secret(text):
-    return bool(PEM.search(text) or SECRET.search(text)) or any(map(secret_field, QUOTED_FIELD.finditer(text)))
+    return (bool(PEM.search(text)) or any(m["jwt"] for m in JWT.finditer(text)) or bool(SECRET.search(text))
+            or any(map(secret_field, QUOTED_FIELD.finditer(text))))
+
+
+def mask(text):
+    """Mask what any rule finds. All rules read the same text, so none hides a key from another."""
+    # An END line that belongs to a wire credential does not end a private key.
+    wireless = WIRE_VALUE.sub(lambda m: m["label"] + " " * len(m["value"]), text)
+    spans = [m.span() for rule, view in ((PEM, text), (PEM, wireless), (SECRET, text)) for m in rule.finditer(view)]
+    spans += [m.span() for m in JWT.finditer(text) if m["jwt"]]
+    spans += [m.span("value") for m in WIRE_VALUE.finditer(text) if not REFERENCE.fullmatch(m["value"])]
+    parts, end = [], 0
+    for start, stop in sorted(spans):
+        if start >= end:
+            parts += text[end:start], MASK
+        end = max(end, stop)
+    return "".join(parts) + text[end:]
 
 
 def redact(text):
@@ -94,13 +107,8 @@ def redact(text):
         literal = match["literal"]
         return match["label"] + literal[0] + MASK + literal[0] if secret_field(match) else match[0]
 
-    def replace_wire(match):
-        return match[0] if REFERENCE.fullmatch(match["value"]) else match["label"] + MASK
-
-    text = PEM.sub(MASK, QUOTED_FIELD.sub(replace_field, text))
-    text = WIRE_VALUE.sub(replace_wire, text)
     # Twice, because masking one key can reveal the start of another joined to it.
-    return SECRET.sub(MASK, SECRET.sub(MASK, text))
+    return mask(mask(QUOTED_FIELD.sub(replace_field, text)))
 
 
 def linked(path):
@@ -664,9 +672,7 @@ def consult(brief, project, folder, current, update):
             "自動附件｜先前回合\n" + rounds,
             git_context(project),
         ]
-        # A file, so that Claude already has all of it when it starts.
-        request = Path(clean) / "request.txt"
-        request.write_bytes(redact("\n\n".join(part for part in sections if part)).encode("utf-8"))
+        request = redact("\n\n".join(part for part in sections if part)).encode("utf-8")
         # --verbose adds the init event, which names the model that `opus` points to.
         cmd = [CLAUDE, "-p", "--output-format", "json", "--verbose",
                "--model", "opus", "--effort", "xhigh",
@@ -675,19 +681,24 @@ def consult(brief, project, folder, current, update):
                "--permission-prompts", "none", "--permission-mode", "dontAsk",
                "--tools", "WebSearch,WebFetch,Read,Glob,Grep", "--allowedTools", "WebSearch,WebFetch",
                "--add-dir", work, "--settings", settings, "--append-system-prompt", REVIEWER]
-        # duo may have been turned off or restarted during the login check or scan.
-        with request.open("rb") as stdin, locked():
+        # duo may have been turned off or restarted during the login check, scan or Git check.
+        with locked():
             if activation(folder) != current:
                 return solo(CLOSED)
-            # Windows cannot delete this open file. So duo cannot be turned on again, with new
-            # files in work, until this Claude process has ended.
-            in_use = (folder / "messages.jsonl").open("rb")
-            try:
-                proc = subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                        cwd=project or work, env=env)
-            except OSError:
-                in_use.close()
-                raise
+            # A file, so that Claude already has all of it when it starts. The system deletes it
+            # as soon as Claude ends, even if this script was killed.
+            with tempfile.TemporaryFile() as stdin:
+                stdin.write(request)
+                stdin.seek(0)
+                # Windows cannot delete this open file. So duo cannot be turned on again, with new
+                # files in work, until this Claude process has ended.
+                in_use = (folder / "messages.jsonl").open("rb")
+                try:
+                    proc = subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE,
+                                            stderr=subprocess.PIPE, cwd=project or work, env=env)
+                except OSError:
+                    in_use.close()
+                    raise
         deadline = time.monotonic() + REPLY_SECONDS
         with in_use, proc:
             try:

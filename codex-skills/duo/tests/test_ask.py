@@ -266,6 +266,23 @@ class AskTests(unittest.TestCase):
         self.assertFalse(self.capture.exists())
         self.assertEqual((self.folder / "rounds.jsonl").read_bytes(), b"")
 
+    def test_nothing_is_written_to_the_temporary_folder_after_turning_off(self):
+        folder, seen, real, locked = self.home / "temp", [], self.duo.git_context, self.duo.locked
+        folder.mkdir()
+
+        def watched():
+            seen.extend(path.name for path in folder.rglob("*") if path.is_file())
+            return locked()
+
+        def close(project):
+            self.off()
+            return real(project)
+
+        with patch.object(tempfile, "tempdir", str(folder)), patch.object(self.duo, "locked", watched):
+            with patch.object(self.duo, "git_context", close):
+                self.assertEqual(self.call("ask", "舊簡報")["mode"], "codex-only")
+            self.assertEqual((set(seen), self.requests), ({"settings.json"}, []))
+
     def test_restarting_while_the_brief_is_read_leaves_the_new_session_unchecked(self):
         test = self
 
@@ -718,7 +735,7 @@ class AskTests(unittest.TestCase):
                     "jwt_eyJ" + "x" * 12 + ".payload.signature",
                     "-----BEGIN OPENSSH " "PRIVATE KEY-----\nprivate\n-----END OPENSSH PRIVATE KEY-----"):
             self.assertTrue(self.duo.contains_secret(key))
-            self.assertEqual(self.duo.redact("前" + key + "後"), "前[已遮蔽]後")
+            self.assertEqual(self.duo.redact("前" + key + "後").replace("jwt_", ""), "前[已遮蔽]後")
         for text in ('API_KEY="{}"'.format("abc123!tail@value"), 'password="{}"'.format("abc!def ghi"),
                      json.dumps({"access_token": "secret!rest"}), "Authorization: Bearer abcdef==",
                      "AWS_SECRET_ACCESS_KEY=abcdef/zzzz+"):
@@ -732,7 +749,7 @@ class AskTests(unittest.TestCase):
                      '# token = "xxxxxxxx"\n' * 40_000, 'token = "your' + "-key" * 75_000 + '1"',
                      ('token = "xxxxxxxx"' + "\n" * 20) * 30_000, '# token="xxxxxxxx" ' * 50_000,
                      ('# token="xxxxxxxx" ' * 10 + "\n") * 5_000,
-                     "eyJ" * 100_000 + ".x.[", "eyJ" * 100_000 + ".x.[已遮蔽",
+                     "eyJ" * 100_000 + ".x.[", "eyJ." * 250_000, "eyJ12345678.a.b." + "a." * 500_000,
                      ("[" + ",".join(['{"token":"xxxxxxxx"}'] * 95) + "]\n") * 500,
                      "[\n" + "".join('{"token":"xxxxxxxx"}\n,' + "".join(
                          " " * n + '{"token":"xxxxxxxx"},\n' for n in range(7)) for _ in range(5_000)) + "0]",
@@ -750,10 +767,16 @@ class AskTests(unittest.TestCase):
         self.assertNotIn("abc", self.duo.redact(jwt + pem))
         self.assertEqual(self.duo.redact("AKIA" + "A" * 16 + TOKEN), "[已遮蔽][已遮蔽]")
         self.assertEqual(self.duo.redact(TOKEN + "eyJ12345678.a.eyJ12345678.p.s"), "[已遮蔽]")
-        self.assertEqual(self.duo.redact("eyJ12345678.payload." + pem), "[已遮蔽][已遮蔽]")
-        for value in ("********", "abcd1234"):
-            self.assertEqual(self.duo.redact(f"AWS_SECRET_ACCESS_KEY={value}{pem}"),
-                             "AWS_SECRET_ACCESS_KEY=[已遮蔽][已遮蔽]")
+        self.assertEqual(self.duo.redact("eyJ12345678.payload." + pem), "[已遮蔽]")
+        # Each rule must find its key even if another one covers part of it.
+        self.assertEqual(self.duo.redact("sk-12345678" + pem), "[已遮蔽]")
+        for label in ("AWS_SECRET_ACCESS_KEY=", "Authorization: Bearer "):
+            for value in ("abcd1234", "Q7real1"):
+                self.assertEqual(self.duo.redact(label + value + pem), label + "[已遮蔽]")
+            self.assertEqual(self.duo.redact(label + "********" + pem), label + "[已遮蔽][已遮蔽]")
+            self.assertEqual(self.duo.redact(pem.replace("\n-", "\n" + label + "-") + "Q7real852"), "[已遮蔽]")
+            self.assertEqual(self.duo.redact(label + "********AWS_SECRET_ACCESS_KEY = Q7real852"),
+                             label + "[已遮蔽]AWS_SECRET_ACCESS_KEY = [已遮蔽]")
 
     def test_wire_placeholders_are_masked_without_blocking_the_file(self):
         for text in ("AWS_SECRET_ACCESS_KEY=xxxxxxxx'TeaF0rest!85'", 'AWS_SECRET_ACCESS_KEY=xxxxxxxx",x"',
