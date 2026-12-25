@@ -270,9 +270,9 @@ class AskTests(unittest.TestCase):
         folder, seen, real, locked = self.home / "temp", [], self.duo.git_context, self.duo.locked
         folder.mkdir()
 
-        def watched(*args):
+        def watched(*args, **options):
             seen.extend(path.name for path in folder.rglob("*") if path.is_file())
-            return locked(*args)
+            return locked(*args, **options)
 
         def close(project):
             self.off()
@@ -352,11 +352,11 @@ class AskTests(unittest.TestCase):
                 self.capture.unlink(missing_ok=True)
                 count = [0]
 
-                def locked(*args):
+                def locked(*args, **options):
                     count[0] += 1
                     if count[0] == turn:
                         change()
-                    return real(*args)
+                    return real(*args, **options)
 
                 with self.subTest(change=change.__name__, turn=turn), patch.object(self.duo, "locked", locked):
                     result = self.call("ask", "舊簡報")
@@ -521,6 +521,34 @@ class AskTests(unittest.TestCase):
             self.assertIn(self.duo.STILL_ON, json.dumps(result, ensure_ascii=False))
             self.assertNotIn("已關閉", json.dumps(result, ensure_ascii=False))
             self.assertTrue(self.duo.activation(self.folder)[0])
+
+    def test_nothing_can_turn_duo_on_during_the_last_look_at_the_state(self):
+        real, tidied = self.duo.active_number, []
+
+        def reopen():
+            for prompt in ("$duo off", "$duo 重開"):
+                try:
+                    self.submit(prompt)
+                except OSError:
+                    pass  # the lock is held
+
+        def look(folder):
+            number = real(folder)
+            if tidied == [1]:
+                tidied.append(2)
+                with patch.object(self.duo, "LOCK_SECONDS", 0):
+                    reopen()
+            return number
+
+        for command in ("off", "off hook"):
+            tidied.clear()
+            with self.subTest(command=command), patch.object(self.duo, "active_number", look), patch.object(
+                    self.duo, "cleanup", lambda folder: tidied or tidied.append(1)):
+                result = self.call("off", "") if command == "off" else self.submit("$duo off")
+            self.assertEqual(tidied, [1, 2])
+            self.assertIn("已關閉" if command == "off hook" else "false", json.dumps(result, ensure_ascii=False))
+            self.assertFalse(self.duo.activation(self.folder)[0])
+            self.submit("$duo 任務")
 
     def test_removing_a_file_saved_after_turning_off_does_not_stop_duo_from_starting(self):
         def another_conversation():
@@ -725,7 +753,7 @@ class AskTests(unittest.TestCase):
         self.assertFalse(self.folder.exists())
 
     def test_a_reply_that_arrives_after_turning_off_is_dropped(self):
-        def busy(*args):
+        def busy(*args, **options):
             raise OSError("another duo process is still busy")
 
         for stuck in (False, True):

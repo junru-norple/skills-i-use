@@ -274,7 +274,7 @@ def unchanged(folder, bound):
 def turn_off(folder, bound):
     """Turn off the activation that was on when this command started, not a newer one."""
     was_on, number = bound
-    finished, active = False, None
+    finished = False
     try:
         STATE.mkdir(parents=True, exist_ok=True)
         if was_on:
@@ -290,14 +290,14 @@ def turn_off(folder, bound):
         pass
     cleanup(folder)  # before the last look at the state, because this can take a while
     try:
-        active = activation(folder)[0]
+        with locked(folder, wait=1 if finished else 0):  # so that nothing turns duo on meanwhile
+            if active_number(folder):
+                return {"active": True, "notice": STILL_ON}
+            if finished:
+                return {"active": False, **({"notice": LEFTOVER} if leftovers(folder) else {})}
     except OSError:
-        finished = False
-    if active:
-        return {"active": True, "notice": STILL_ON}
-    if not finished:
-        return {"active": None, "notice": UNCONFIRMED}
-    return {"active": False, **({"notice": LEFTOVER} if leftovers(folder) else {})}
+        pass
+    return {"active": None, "notice": UNCONFIRMED}
 
 
 def stale(folder, cutoff):
@@ -351,7 +351,7 @@ def cleanup(current):
     try:
         legacy = LEGACY.is_dir() and not legacy_linked()
         old = list(LEGACY.iterdir()) if legacy else []
-        if old:
+        if legacy:
             STATE.mkdir(parents=True, exist_ok=True)
         for folder in (*(STATE / path.name.lower() for path in old), *STATE.iterdir()):
             try:

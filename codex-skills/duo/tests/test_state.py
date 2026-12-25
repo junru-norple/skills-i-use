@@ -185,14 +185,17 @@ class ThreadStateTests(unittest.TestCase):
 
     def test_the_first_command_of_any_kind_converts_all_old_markers(self):
         legacy = self.home / ".codex" / "duo" / "active"
-        for command in ("status", "off", "ask"):
+        legacy.mkdir(parents=True)
+        self.assertFalse(self.cli("status")["active"])
+        self.assertFalse(legacy.exists())  # an empty one is only removed
+        for command in ("status", "off", "message"):
             with self.subTest(command=command):
                 legacy.mkdir(parents=True)
                 other = str(uuid4())
                 for thread in (self.thread, other):
                     (legacy / thread).touch()
                 shutil.rmtree(self.state.parent, ignore_errors=True)
-                if command == "ask":  # without a login, so that nothing is sent
+                if command == "message":
                     self.submit("只轉換")
                 else:
                     self.assertEqual(self.cli(command)["active"], command == "status")
