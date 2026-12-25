@@ -221,8 +221,9 @@ class AskTests(unittest.TestCase):
         for outcome in (close, restart):
             self.submit("$duo 任務")
             self.winget = outcome
-            self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
-            self.assertFalse(self.capture.exists())
+            with patch.object(self.duo, "consult") as consult:
+                self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
+            consult.assert_not_called()
 
     def test_restarting_before_the_request_never_mixes_two_sessions(self):
         def restart(*args):
@@ -242,6 +243,21 @@ class AskTests(unittest.TestCase):
             self.assertEqual(self.call("ask", "舊簡報")["mode"], "codex-only")
         self.assertFalse(self.capture.exists())
         self.assertEqual((self.folder / "rounds.jsonl").read_bytes(), b"")
+
+    def test_restarting_while_the_brief_is_read_leaves_the_new_session_unchecked(self):
+        test = self
+
+        class Slow(io.StringIO):
+            def read(self, *args):
+                test.submit("$duo off")
+                test.submit("$duo 新原話")
+                return super().read(*args)
+
+        with patch.object(sys, "argv", ["duo.py", "ask"]), patch.object(sys, "stdin", Slow("舊簡報")):
+            self.assertEqual(self.duo.main()["mode"], "codex-only")
+        self.assertEqual(self.updates, 0)
+        result = self.call("ask", "新簡報")
+        self.assertEqual((result["claude_code_update"], result["used_latest_opus"]), ("已是最新版", True))
 
     def test_other_auth_or_inactive_never_sends(self):
         with patch.dict(os.environ, DUO_TEST_AUTH="api_key"):
@@ -320,11 +336,17 @@ class AskTests(unittest.TestCase):
             self.assertNotRegex(masked, "abc|tail|def|rest|zzzz")
 
     def test_long_text_does_not_exhaust_the_scan(self):
-        for text in ("eyJ" * 100_000, "eyJ" * 100_000 + ".x", 'token = "your' + "-key" * 75_000 + '1"'):
+        for text in ("eyJ" * 100_000, "eyJ" * 100_000 + ".x",
+                     '# token = "xxxxxxxx"\n' * 40_000, 'token = "your' + "-key" * 75_000 + '1"'):
             started = time.perf_counter()
             self.duo.contains_secret(text)
             self.duo.redact(text)
             self.assertLess(time.perf_counter() - started, 2)
+
+    def test_keys_joined_together_are_all_masked(self):
+        pem = "-----BEGIN " "PRIVATE KEY-----\nabc\n-----END " "PRIVATE KEY-----"
+        self.assertEqual(self.duo.redact(pem + "eyJ" + "x" * 12 + ".payload.signature"),
+                         "[已遮蔽][已遮蔽]")
 
     def test_code_and_placeholders_are_neither_blocked_nor_masked(self):
         examples = (
@@ -406,6 +428,9 @@ class AskTests(unittest.TestCase):
                 'password = "xxxxxxxx" + "TeaF0rest!85"',
                 'password = "xxxxxxxx" +\n    "TeaF0rest!85"',
                 'password = "xxxxxxxx"\n    + "TeaF0rest!85"',
+                'login(password="xxxxxxxx"  # note\n      "TeaF0rest!85")',
+                'login(password="xxxxxxxx"\n\n      # note\n      "TeaF0rest!85")',
+                'password = "xxxxxxxx" // note\n    + "TeaF0rest!85"',
                 "password: 'your-token-here''S3crEt99!'",
                 "PASSWORD='********'Raven7!",
                 'password = "********" or "TeaF0rest!85"')):

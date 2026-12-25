@@ -44,7 +44,7 @@ $duo
 
 正常每項實質任務至少呼叫兩次，有修改可能需要更多次複核。每次都以新的會話要求最新的 Opus、xhigh，最多等模型 360 秒，重送附件會消耗 Claude 訂閱用量。
 
-模型用 Claude Code 的 [`opus` 別名](https://code.claude.com/docs/en/model-config)，新版 Opus 要等 Claude Code 更新後才會用到。**每次開啟 duo 後的第一次呼叫，腳本會用 WinGet 檢查，有新版就直接更新 Claude Code**，不更新其他軟體，下載時會多等一段時間，最多 600 秒。每次開啟只檢查一次，失敗就沿用現有版本。每輪會回報目前指向的 Opus、實際參與的模型，以及是否用到最新的 Opus。更新檢查沒有成功或缺少模型資料時，會說明無法確認。不使用 Fable，因為依方案不同，它在這種呼叫方式下可能直接計入額外用量，不會先詢問。
+模型用 Claude Code 的 [`opus` 別名](https://code.claude.com/docs/en/model-config)，新版 Opus 要等 Claude Code 更新後才會用到。**每次開啟 duo 後的第一次呼叫，腳本會用 WinGet 檢查，有新版就直接更新 Claude Code**，不更新其他軟體，下載時會多等一段時間，最多 600 秒。每次開啟只檢查一次，失敗就沿用現有版本。每輪會回報目前指向的 Opus、實際參與的模型，以及是否用到最新的 Opus。判斷方式是 Claude Code 已是最新版，而且實際參與的模型就是別名指向的那一個。更新檢查沒有成功或缺少模型資料時，會說明無法確認。若組織限制可用的模型，或自行改過別名設定，別名可能指向較舊的 Opus，duo 無法察覺。不使用 Fable，因為依方案不同，它在這種呼叫方式下可能直接計入額外用量，不會先詢問。
 
 只有 `mode=claude` 且有有效回覆才算參與。逾時、未登入或額度不足時，Codex 說明缺少的複核並獨立完成。使用者要求雙方同意的動作仍須等待。
 
@@ -104,7 +104,7 @@ The first run migrates markers from `%USERPROFILE%\.codex\duo\active\` and keeps
 
 A substantive task normally uses at least two calls. Revisions may need further reviews. Each call requests the latest Opus at xhigh effort in a fresh session and waits up to 360 seconds for the model. Repeated attachments count toward Claude subscription usage.
 
-duo uses Claude Code's [`opus` alias](https://code.claude.com/docs/en/model-config), which reaches a new Opus release only after Claude Code is updated. **On the first call after you turn duo on, the script checks WinGet and installs a newer Claude Code if there is one.** It updates nothing else. A download adds waiting time, up to 600 seconds. It checks once per activation and keeps the installed version if the update fails. Each round reports the Opus that the alias points to, the models that took part and whether the latest Opus was used. If the update check did not succeed or model data is missing, duo says it cannot confirm this. duo does not use Fable, because on some plans this kind of call can bill it to usage credits without asking.
+duo uses Claude Code's [`opus` alias](https://code.claude.com/docs/en/model-config), which reaches a new Opus release only after Claude Code is updated. **On the first call after you turn duo on, the script checks WinGet and installs a newer Claude Code if there is one.** It updates nothing else. A download adds waiting time, up to 600 seconds. It checks once per activation and keeps the installed version if the update fails. Each round reports the Opus that the alias points to, the models that took part and whether the latest Opus was used. That means Claude Code is up to date and the model behind the alias took part. If the update check did not succeed or model data is missing, duo says it cannot confirm this. If your organization limits the available models or you changed the alias setting, the alias may point to an older Opus, which duo cannot detect. duo does not use Fable, because on some plans this kind of call can bill it to usage credits without asking.
 
 Only `mode=claude` with a valid answer counts as participation. If a call times out, authentication fails or quota runs out, Codex reports the missing review and continues alone. Actions requiring both models’ agreement remain on hold.
 

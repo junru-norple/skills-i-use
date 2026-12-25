@@ -65,10 +65,12 @@ PLACEHOLDER = re.compile(
     r"|x+|\*+", re.I
 )
 # What may follow a placeholder that is the entire value. Anything else, such as
-# "xxxxxxxx" + "real" or 'xxxxxxxx'real, may join it to a secret. The optional
-# sign is a Git diff marker.
+# "xxxxxxxx" + "real" or 'xxxxxxxx'real, may join it to a secret. The next line
+# counts too, after skipping up to 20 blank or comment lines. The optional sign
+# is a Git diff marker.
 VALUE_END = re.compile(
-    r"[ \t]*(?:\Z|[,;)\]}`>#]|/[/*>]|\r?\n(?!(?:[+\- ]?+)[ \t]*[\"'+.]))"
+    r"[ \t]*(?:[,;)\]}`>]|/>|(?:(?:#|//)[^\r\n]*)?(?:\Z|\r?\n"
+    r"(?!(?:[+\- ]?+[ \t]*(?:(?:#|//)[^\r\n]*)?\r?\n){0,20}+[+\- ]?+[ \t]*[\"'+.])))"
 )
 # Preserve masking for explicit wire credentials without making a generic
 # unquoted assignment or an HTTP example a reason to deny an entire file.
@@ -110,7 +112,8 @@ def redact(text):
 
     text = QUOTED_FIELD.sub(replace_field, text)
     text = WIRE_VALUE.sub(replace_wire, text)
-    return SECRET.sub(MASK, text)
+    # Twice, because masking one key can reveal the start of another joined to it.
+    return SECRET.sub(MASK, SECRET.sub(MASK, text))
 
 
 def linked(path):
@@ -415,6 +418,9 @@ def failed(exc):
     return solo(f"無法處理協作請求 ({type(exc).__name__})")
 
 
+CLOSED = "duo 已關閉或重開，未傳送"
+
+
 def same_session(folder, session_id):
     try:
         return (folder / SESSION_FILE).read_text(encoding="ascii") == session_id
@@ -439,7 +445,11 @@ def update_claude():
 
 
 def used_latest_opus(alias, models, update):
-    """True or False only when the evidence supports it. None means unconfirmed."""
+    """Compare the models that took part with the one an up-to-date `opus` alias names.
+
+    None means unconfirmed. Organization limits or a custom alias setting can point
+    `opus` at an older version, which this cannot detect.
+    """
     if not alias or not models:
         return None
     if alias not in models or "opus" not in alias:
@@ -490,9 +500,9 @@ def consult(brief, project, folder, session_id, update):
                "--permission-prompts", "none", "--permission-mode", "dontAsk",
                "--tools", "WebSearch,WebFetch,Read,Glob,Grep", "--allowedTools", "WebSearch,WebFetch",
                "--add-dir", work, "--settings", settings, "--append-system-prompt", REVIEWER]
-        # duo may have been turned off or restarted during the update, login check or scan.
+        # duo may have been turned off or restarted during the login check or scan.
         if not same_session(folder, session_id):
-            return solo("duo 已關閉或重開，未傳送")
+            return solo(CLOSED)
         proc = subprocess.run(cmd, input=prompt.encode("utf-8"), cwd=project or work, env=env,
                               capture_output=True, timeout=360)
     rows = json.loads(proc.stdout) if proc.stdout.strip().startswith((b"[", b"{")) else []
@@ -560,6 +570,8 @@ def main():
     project = project_path(source)
     if args.action == "ask":
         brief = sys.stdin.read()
+        if not same_session(folder, session_id):
+            return solo(CLOSED)
         checked = folder / UPDATE_FILE
         update = checked.read_text(encoding="utf-8")
         first = not update
@@ -567,8 +579,9 @@ def main():
             # Recorded before WinGet starts, so an interrupted check is not repeated either.
             checked.write_text("更新檢查未完成", encoding="utf-8")
             update = update_claude()
-            if same_session(folder, session_id):
-                checked.write_text(update, encoding="utf-8")
+            if not same_session(folder, session_id):
+                return solo(CLOSED)
+            checked.write_text(update, encoding="utf-8")
         try:
             result = consult(brief, project, folder, session_id, update)
         except FAILURES as exc:
