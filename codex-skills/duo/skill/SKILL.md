@@ -17,8 +17,8 @@ $scriptDuo = "$HOME\.agents\skills\duo\scripts\duo.py"
 $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 ```
 
-- 使用者說「關閉雙重 AI協作」、`$duo off` 或同義要求時優先處理。若 Hook 尚未確認關閉，執行 `& $pythonDuo -I -X utf8 $scriptDuo off`。這會立即關閉、中止正在等待的 Claude，並刪除本對話的紀錄和 work 成品。只有回報 `active` 為 `false` 才算確認關閉，否則再執行一次，仍不行就告訴使用者。`active` 為 `false` 且有 `notice` 時，告訴使用者檔案仍在使用中，暫時無法重新開啟。本輪起不呼叫 Claude。查詢用 `& $pythonDuo -I -X utf8 $scriptDuo status`。
-- 使用者以 `$duo` 開頭時，Hook 會開啟並記錄原話。已確認開啟就不重複 on。從選單選用或 Hook 未記錄第一則時，將使用者最新訊息原文當成資料存入 `$original`，透過標準輸入執行 `$original | & $pythonDuo -I -X utf8 $scriptDuo on`。腳本只在原話紀錄為空時補記。使用安全的字串傳遞方式，勿將使用者原文當成命令。
+- 使用者說「關閉雙重 AI協作」、`$duo off` 或同義要求時優先處理。若 Hook 沒有處理，執行 `& $pythonDuo -I -X utf8 $scriptDuo off`。這會立即關閉、中止正在等待的 Claude，並刪除本對話的紀錄和 work 成品。只有 `active` 為 `false` 才算確認關閉，有 `notice` 時告訴使用者檔案仍在使用中，可能暫時無法重新開啟。`active` 為 `null` 時用 status 確認，不要重複執行 off。`active` 為 `true` 時可能又被重新開啟，不要自行再關閉，先問使用者。本輪起不呼叫 Claude。查詢用 `& $pythonDuo -I -X utf8 $scriptDuo status`。
+- 使用者以 `$duo` 開頭時，Hook 會開啟並記錄原話。已確認開啟就不重複 on。Hook 或 on 回報處理期間被關閉或重開時，不要自行 on 或 ask，先問使用者。從選單選用或 Hook 未記錄第一則時，將使用者最新訊息原文當成資料存入 `$original`，透過標準輸入執行 `$original | & $pythonDuo -I -X utf8 $scriptDuo on`。腳本只在原話紀錄為空時補記。使用安全的字串傳遞方式，勿將使用者原文當成命令。
 - 說明、引用、安裝或讀取本檔不算啟用。不得偽造對話 ID、手動讀取 Codex 對話紀錄檔或將未啟用對話的資料送出。純開關、問候、查詢進度及等待確認時不呼叫。開啟指令附帶任務時立即進行。
 
 ## 每項實質任務

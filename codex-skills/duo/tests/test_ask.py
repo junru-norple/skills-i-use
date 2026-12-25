@@ -430,7 +430,7 @@ class AskTests(unittest.TestCase):
             self.submit("$duo 任務")
             marker = self.duo.off_marker(self.folder, self.folder.stat().st_ino)
             with self.subTest(command=name), patch.object(
-                    self.duo, "tidy", side_effect=lambda folder, tries=1: (marker.touch(), real())):
+                    self.duo, "tidy", side_effect=lambda folder, tries=1: (real(), marker.touch())):
                 command()
                 self.assertFalse(self.duo.activation(self.folder)[0])
             self.assertFalse(self.capture.exists())
@@ -492,9 +492,30 @@ class AskTests(unittest.TestCase):
             self.submit("關閉後的訊息")
             self.assertFalse(self.call("status", "")["active"])
             self.assertFalse(self.folder.exists())
+            self.reopen()
+            self.assertTrue(self.call("status", "")["active"])
+            self.off()
             busy.close()
         self.assertFalse(self.call("status", "")["active"])
         self.assertFalse(marker.exists() or self.folder.exists())
+
+    def test_turning_off_while_an_old_marker_is_converted(self):
+        real = self.duo.initialize
+        for early in (True, False):
+            marker = self.old_marker()
+            off = self.duo.off_marker(self.folder, marker.stat().st_ino)
+
+            def initialize(folder, *, create):
+                if early:
+                    off.touch()
+                real(folder, create=create)
+                off.touch()
+
+            with self.subTest(early=early):
+                with patch.object(self.duo, "initialize", initialize):
+                    self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
+                self.assertFalse(self.call("status", "")["active"])
+                self.assertFalse(self.folder.exists() or self.capture.exists())
 
     def test_simultaneous_records_are_all_kept(self):
         log = self.folder / "rounds.jsonl"
@@ -593,6 +614,8 @@ class AskTests(unittest.TestCase):
                      '# token = "xxxxxxxx"\n' * 40_000, 'token = "your' + "-key" * 75_000 + '1"',
                      ('token = "xxxxxxxx"' + "\n" * 20) * 30_000, '# token="xxxxxxxx" ' * 50_000,
                      ('# token="xxxxxxxx" ' * 10 + "\n") * 5_000,
+                     "eyJ" * 100_000 + ".x.[", "eyJ" * 100_000 + ".x.[已遮蔽",
+                     ("[" + ",".join(['{"token":"xxxxxxxx"}'] * 95) + "]\n") * 500,
                      "[\n" + "".join('{"token":"xxxxxxxx"}\n,' + "".join(
                          " " * n + '{"token":"xxxxxxxx"},\n' for n in range(7)) for _ in range(5_000)) + "0]",
                      'token="xxxxxxxx",' * 60_000, 'token = "xxxxxxxx"\n' + " " * 1_000_000):
@@ -637,38 +660,6 @@ class AskTests(unittest.TestCase):
             'password = "vault.read(\'db_password\')"',
             'secret = "short"',
             'password = "[已遮蔽]"',
-            'api_key = "YOUR_API_KEY"',
-            "token: 'your-token-here'",
-            'client_secret = "xxxxxxxx"',
-            'password = "********"',
-            '{"Authorization": "Bearer YOUR_API_TOKEN"}',
-            '{"api_key": "YOUR_API_KEY", "region": "tw"}',
-            'client_secret = "YOUR_CLIENT_SECRET"',
-            '- password: "xxxxxxxx"',
-            'password = "xxxxxxxx";\n$x->run()',
-            '{"token":"xxxxxxxx","user":"web"}',
-            '[{"token":"xxxxxxxx"},{"token":"xxxxxxxx"}]',
-            '{"token":"xxxxxxxx","$schema":1}',
-            'token = "xxxxxxxx"\n\n[[server]]\nport = 1',
-            'token = "xxxxxxxx"\n\nimport os',
-            'token = "xxxxxxxx"\nconnect(token)',
-            'token = "xxxxxxxx"\nexport HOST=db',
-            'token = "Bearer YOUR_API_KEY"',
-            '{\n  "api_key": "YOUR_API_KEY",\n  "region": "tw"\n}',
-            'api_key: "YOUR_API_KEY",\nregion: "tw",',
-            "{\n    'api_key': 'YOUR_API_KEY',\n    'region': 'tw',\n}",
-            'DB_PASSWORD="xxxxxxxx"\nDB_HOST=db',
-            '$env:API_KEY = "YOUR_API_KEY"\n$env:HOST = "db"',
-            'password = "xxxxxxxx"\r\nhost = "db"\r\n',
-            'PASSWORD="xxxxxxxx"\n\n# Database\n# host\nHOST="db"',
-            '- password: "xxxxxxxx"\n- name: web',
-            'users:\n  - password: "xxxxxxxx"\n  - name: web',
-            'password = "xxxxxxxx"\n\n[server]\nport = 1',
-            'if test:\n    password = "xxxxxxxx"\nelse:\n    password = read()',
-            'password = "xxxxxxxx"\n\n@app.get("/")',
-            '$password = "xxxxxxxx"\n$user = "web"',
-            'const password = "xxxxxxxx"\n// done',
-            'password = "xxxxxxxx"\n接著執行測試',
         )
         for i, example in enumerate(examples):
             with self.subTest(example=example):
@@ -676,10 +667,49 @@ class AskTests(unittest.TestCase):
                 (self.project / f"code{i}.txt").write_bytes(example.encode("utf-8"))
         self.assertEqual(self.duo.scan([self.project]), ([], []))
         self.submit("\n```\n".join(examples))
-        request = self.ask()
-        sent = request["input"].replace("\r\n", "\n")
+        sent = self.ask()["input"].replace("\r\n", "\n")
         for example in examples:
             self.assertIn(example.replace("\r\n", "\n"), sent)
+
+    def test_placeholders_do_not_block_a_file_but_are_masked_in_text(self):
+        examples = (
+            'api_key = "YOUR_API_KEY"',
+            "token: 'your-token-here'",
+            'client_secret = "xxxxxxxx"\r\n',
+            'password = "********";\n',
+            'token = "Bearer YOUR_API_KEY"',
+            '{"Authorization": "Bearer YOUR_API_TOKEN"}',
+            '{"api_key": "YOUR_API_KEY", "region": "tw"}',
+            '{"token":"xxxxxxxx","user":"web"}',
+            '[{"token":"xxxxxxxx"},{"token":"xxxxxxxx"}]',
+            '{"token":"xxxxxxxx"}\n{"token":"xxxxxxxx"}\n',
+            '{\n  "api_key": "YOUR_API_KEY",\n  "region": "tw"\n}',
+            '```json\n{\n  "region": "tw",\n  "api_key": "YOUR_API_KEY"\n}\n```',
+            'api_key: "YOUR_API_KEY",\nregion: "tw",',
+            "{\n    'api_key': 'YOUR_API_KEY',\n    'region': 'tw',\n}",
+            'client = Client(\n    api_key="YOUR_API_KEY",\n    region="tw",\n)',
+            'client = Client(\n    api_key="YOUR_API_KEY"\n)',
+            'DB_PASSWORD="xxxxxxxx"\nDB_HOST=db',
+            'export API_KEY="YOUR_API_KEY"\nexport HOST=db',
+            '$env:API_KEY = "YOUR_API_KEY"\n$env:HOST = "db"',
+            'const apiKey = "YOUR_API_KEY";\nconst region = "tw";',
+            'password = "xxxxxxxx"\r\nhost = "db"\r\n',
+            'password = "xxxxxxxx"\n\n\nhost = "db"',
+            'users:\n  - password: "xxxxxxxx"\n  - name: web',
+            '說明：\n```\napi_key = "YOUR_API_KEY"\n```\n接著執行測試',
+            'api_key = "YOUR_API_KEY"\n換成自己的金鑰（不要公開）。',
+        )
+        for i, example in enumerate(examples):
+            with self.subTest(example=example):
+                self.assertFalse(self.duo.contains_secret(example))
+                self.assertRegex(self.duo.redact(example), "已遮蔽")
+                self.assertNotRegex(self.duo.redact(example), "(?i)your[-_]|xxxx|[*]{8}")
+                (self.project / f"sample{i}.md").write_bytes(example.encode("utf-8"))
+        self.assertEqual(self.duo.scan([self.project]), ([], []))
+        (self.project / "config.yml").write_text('- run:\n  password="xxxxxxxx"\n  TeaF0rest85=1')
+        (self.project / "text.yaml").write_text('- run:\n  password="xxxxxxxx"\n  密TeaF0rest85', encoding="utf-8")
+        (self.project / "many.txt").write_text('token = "xxxxxxxx"\n' * 501)
+        self.assertEqual(sorted(path.name for path in self.duo.scan([self.project])[0]), ["config.yml", "many.txt", "text.yaml"])
 
     def test_json_bearer_credential_is_detected_without_masking_references(self):
         header = json.dumps({"Authorization": "Bearer abcdefgh1234"})
@@ -771,6 +801,15 @@ class AskTests(unittest.TestCase):
                 '- password="xxxxxxxx"\n  [0TeaF0rest!85]',
                 '[db]\npassword="xxxxxxxx"\n# note\n  TeaF0rest!85',
                 '$password="xxxxxxxx",\n$local:p -join ""  # TeaF0rest!85',
+                '[db]\npassword="xxxxxxxx";\n;\n  TeaF0rest!85',
+                '[db]\npassword="xxxxxxxx"\n; note\n  TeaF0rest!85',
+                'password="xxxxxxxx"\nTEXT("TeaF0rest!85");',
+                'password="xxxxxxxx"\n密("TeaF0rest!85");',
+                '$password="xxxxxxxx",\n密TeaF0rest!85',
+                '[db]\npassword="xxxxxxxx"\n  密TeaF0rest!85',
+                '-\n  password="xxxxxxxx"\n  [TeaF0rest85]\n  [P5]',
+                'password="xxxxxxxx"\n' + " " * 2001 + "TeaF0rest!85",
+                'password="xxxxxxxx"' + "\n" * 2001 + "TeaF0rest!85",
                 'curl -H "api-key":"xxxxxxxx","TeaF0rest!85"',
                 json.dumps({"code": "login(password='xxxxxxxx' 'TeaF0rest!85')"}),
                 json.dumps({"code": 'login(password="xxxxxxxx" "TeaF0rest!85")'}).replace('\\"', "'"),
