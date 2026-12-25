@@ -37,10 +37,9 @@ MAX_FILES = 5_000
 SCAN_SECONDS = 20
 MAX_FILE_BYTES = 1024 * 1024
 MASK = "[已遮蔽]"
-SESSION_FILE = "session_id.txt"
-SESSION_ID = re.compile(r"[0-9a-f]{32}")
+STATE_FILES = ("messages.jsonl", "rounds.jsonl", "cwd.txt")
 LOCK_SECONDS = 3  # The hook itself is stopped after 5 seconds, see setup.md.
-STATE_FILES = ("messages.jsonl", "rounds.jsonl", "cwd.txt", SESSION_FILE)
+REPLY_SECONDS = 360
 UPDATED = ("已更新到最新版", "已是最新版")
 UNFINISHED = "更新檢查未完成"
 
@@ -49,8 +48,9 @@ PEM = re.compile(r"-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PR
 # These signatures are meaningful even outside a credential assignment.
 SECRET = re.compile(
     # A JWT is tried once per run of token characters, so long text cannot stall the scan.
-    r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]++\.[A-Za-z0-9_-]++\.[A-Za-z0-9_-])"
-    r"[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]+){2,}"
+    # Its signature can be empty, with a private key that is already masked right after it.
+    r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]++\.[A-Za-z0-9_-]++\.[A-Za-z0-9_[-])"
+    r"[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]+)+\.(?:[A-Za-z0-9_-]+|(?=\[已遮蔽\]))"
     r"|(?<![a-zA-Z0-9])(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|glpat-|hf_|sk_live_|rk_live_|sk_test_)"
     r"[A-Za-z0-9_-]{16,}"
     r"|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}"
@@ -75,25 +75,25 @@ PLACEHOLDER = re.compile(
     r"|x+|\*+", re.I
 )
 # A placeholder is excluded only when it is provably the entire value: a value in valid
-# JSON, or the only setting on its line with nothing on the next line that continues it.
+# JSON, or the only thing on its line when the next line clearly starts something else.
 # Anything else may join it to a secret, such as "xxxxxxxx" + "real", f"real" on the next
 # line or, in a shell, "xxxxxxxx"#real. Length limits keep crafted lines from stalling.
-NOTE = r"(?:(?:#|//)[^\r\n\v\f\x1c-\x1e\x85\u2028\u2029]{0,200}+)?+"
-BLANK_LINES = r"(?:\r?\n[ \t]{0,200}+" + NOTE + r"(?=\r?\n|\Z)){0,20}+"
 DECLARE = r"(?:(?:export|const|let|var|set|local|ENV|ARG)[ \t]+)?(?:\$(?:env:)?)?"
 SETTING = DECLARE + r"[A-Za-z_][\w.-]*+[ \t]*+(?:=(?!=)|:)"
-BEFORE = re.compile(r"(?P<indent>[ \t]*(?:-[ \t]+)?)" + DECLARE + r"[\"']?[\w.-]*")
-AFTER = re.compile(
-    r"(?:[ \t]{0,200}+(?P<mark>[,;]))?+(?:[ \t]{1,200}+" + NOTE + r")?+(?=\r?\n|\Z)" + BLANK_LINES
-    + r"(?:\Z|\r?\n(?P<indent>[ \t]{0,200}+)(?P<next>[^\r\n]{0,300}+))"
-)
-NEXT_LINE = re.compile(
-    r"[)\]}]+[,;]?[ \t]*\Z|```|</[A-Za-z]|[\u3400-\u9fff]|@[A-Za-z][\w.]*(?:\(|\Z)|(?:-[ \t]+)?" + SETTING
-    + r"|(?:async|def|class|import|from|return|with|try|raise|assert|function|func|fn|echo|end)\b"
-    r"|(?!(?:or|and|if|in|is|not|else|unless)\b)[A-Za-z_][\w.]*\("
-)
-SECTION = re.compile(r"\[{1,2}[\w. -]+\]{1,2}[ \t]*")
-SECTION_BODY = re.compile(BLANK_LINES + r"(?:\Z|\r?\n[ \t]*" + SETTING + ")")
+CLOSING = r"[)\]}]+[,;]?\Z"
+BEFORE = re.compile(r"(?P<indent>[ \t]*)(?:-[ \t]+)?" + DECLARE + r"[\"']?[\w.-]*")
+BLANK_LINES = re.compile(r"[ \t\r\n]{0,2000}+")
+OTHER_BREAK = re.compile(r"[\r\v\f\x1c-\x1e\x85\u2028\u2029]")
+NEXT_LINE = {
+    ";": re.compile(""),
+    ",": re.compile(CLOSING + r"|[\"'][\w.-]+[\"'][ \t]*:|[A-Za-z_][\w.-]*+[ \t]*+(?:=(?!=)|:)"),
+    "": re.compile(
+        CLOSING + r"|```|</[A-Za-z]|[\u3400-\u9fff]|@[A-Za-z][\w.]*(?:\(|\Z)|(?:-[ \t]+)?" + SETTING
+        + r"|(?:async|def|class|import|from|return|with|try|raise|assert|function|func|fn|echo|end)\b"
+        r"|(?!(?:or|and|if|in|is|not|else|unless)\b)[A-Za-z_][\w.]*\("
+    ),
+}
+SECTION = re.compile(r"\[{1,2}[A-Za-z][\w. -]*\]{1,2}")
 # Preserve masking for explicit wire credentials without making a generic
 # unquoted assignment or an HTTP example a reason to deny an entire file.
 WIRE_VALUE = re.compile(
@@ -102,7 +102,6 @@ WIRE_VALUE = re.compile(
 )
 
 
-@lru_cache(maxsize=8)
 def is_json(text):
     try:
         return isinstance(json.loads(text), (dict, list))
@@ -110,32 +109,46 @@ def is_json(text):
         return False
 
 
+# The whole text is the same for every match in it, so one long file is parsed only once.
+whole_text_is_json = lru_cache(maxsize=1)(is_json)
+
+
 def is_entire_value(match):
     """Whether nothing around this quoted placeholder can belong to the same value."""
     text, start, end = match.string, match.start(), match.end()
     low = max(0, start - 2000)
-    first = text.rfind("\n", low, start) + 1
-    last = text.find("\n", end, end + 2000)
+    first, last = text.rfind("\n", low, start) + 1, text.find("\n", end, end + 2000)
     if last < 0:
         last = len(text)
-    if (first or not low) and last <= end + 2000:
-        # Unescaped quotes around the name and the value rule out code inside a JSON string.
-        if match["literal"][0] == '"' and re.search(r'"[ \t]*:[ \t]*\Z', match["label"]) and (
-                is_json(text[first:last].strip().rstrip(",")) or is_json(text)):
+    if low and not first or last > end + 2000:
+        return False
+    # Unescaped quotes around the name and the value rule out code inside a JSON string.
+    if match["literal"][0] == '"' and re.search(r'"[ \t]*:[ \t]*\Z', match["label"]) and (
+            is_json(text[first:last].strip().rstrip(",")) or whole_text_is_json(text)):
+        return True
+    before, mark = BEFORE.fullmatch(text, first, start), text[end:last].strip(" \t\r")
+    if not before or mark not in NEXT_LINE:
+        return False
+    following = NEXT_LINE[mark]
+    for _ in range(20):
+        begin = BLANK_LINES.match(text, last).end()
+        if begin == len(text):
             return True
-        before, after = BEFORE.fullmatch(text, first, start), AFTER.match(text, end)
-        if not before or not after:
+        indent = text[text.rfind("\n", last, begin) + 1:begin]
+        last = text.find("\n", begin, begin + 300)
+        if last < 0:
+            last = len(text)
+        line = text[begin:last].rstrip(" \t\r")
+        # A line that is indented more, or differently, can continue the value in INI files.
+        if (last > begin + 300 or line[0].isspace() or OTHER_BREAK.search(line)
+                or not before["indent"].startswith(indent)):
             return False
-        following = after["next"]
-        if following is None:
-            return True
-        # An indented next line can continue a value in INI files.
-        if (not following or following[0] in " \t#" or following.startswith("//")
-                or len(after["indent"].expandtabs()) > len(before["indent"].expandtabs())):
-            return False
-        return bool(after["mark"] == ";" or NEXT_LINE.match(following)
-                    or after["mark"] and re.match(r"[\"'][\w.-]+[\"'][ \t]*:", following)
-                    or SECTION.fullmatch(following) and SECTION_BODY.match(text, after.end()))
+        if line.startswith(("#", "//")):
+            continue
+        if not mark and SECTION.fullmatch(line):
+            following = re.compile(SETTING)  # an index such as [i] is not followed by one
+            continue
+        return bool(following.match(line))
     return False
 
 
@@ -187,10 +200,6 @@ def is_session(name):
         return False
 
 
-class LockTimeout(OSError):
-    pass
-
-
 @contextmanager
 def locked():
     """Let one duo process at a time read or change the state, or start Claude."""
@@ -210,7 +219,7 @@ def locked():
                 break
             except OSError as exc:
                 if time.monotonic() > deadline:
-                    raise LockTimeout("another duo process is still busy") from exc
+                    raise OSError("another duo process is still busy") from exc
                 time.sleep(.02)
         try:
             yield
@@ -220,33 +229,47 @@ def locked():
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def closed(folder):
-    """Present from the moment duo is turned off until its files are really gone."""
-    return folder.with_name(folder.name + ".closed")
+def legacy_linked():
+    return any(linked(path) for path in (LEGACY, LEGACY.parent, LEGACY.parent.parent))
 
 
-def has_state(folder):
-    return folder.exists() or not legacy_linked() and (LEGACY / folder.name).is_file()
+def places(folder):
+    """Where an activation can be: its folder, or a marker file from an older version."""
+    return [folder] if legacy_linked() else [folder, LEGACY / folder.name]
 
 
-def read_session(folder):
-    """This activation's identifier, "" if it has no valid one yet, None when off."""
-    if closed(folder).exists():
-        return None
-    try:
-        session_id = (folder / SESSION_FILE).read_text(encoding="ascii", errors="replace")
-    except OSError:
-        return "" if has_state(folder) else None
-    return session_id if SESSION_ID.fullmatch(session_id) else ""
+def leftovers(folder):
+    return any(path.exists() for path in places(folder))
+
+
+def off_marker(folder, key):
+    return folder.with_name(f"{folder.name}.{key}.off")
+
+
+def activation(folder):
+    """Return whether duo is on, and a value that changes whenever it is turned on or off.
+
+    Turning duo on creates a new folder, which gets its own file number. Turning it off
+    leaves a marker named after that number, so it can never affect a newer activation.
+    """
+    for path in places(folder):
+        try:
+            key = path.stat().st_ino
+        except OSError:
+            continue
+        if not off_marker(folder, key).exists():
+            return True, key
+        break
+    return False, tuple(sorted(path.name for path in STATE.glob(f"{folder.name}.*.off")))
 
 
 def initialize(folder, *, create):
     if linked(folder) or linked(folder / "work"):
         raise ValueError("unsafe state path")
     if create:
-        if closed(folder).exists():
+        if not activation(folder)[0]:
             remove_session(folder)
-            if closed(folder).exists():
+            if folder.exists():
                 raise OSError("files from the previous activation are still in use")
         folder.mkdir(parents=True, exist_ok=True)
     (folder / "work").mkdir(exist_ok=True)
@@ -254,50 +277,57 @@ def initialize(folder, *, create):
         path = folder / name
         if linked(path) or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1)):
             raise ValueError("unsafe state file")
-        if not path.exists():
+        if not path.exists():  # an existing file keeps its time for the 7-day cleanup
             path.touch()
-    session = folder / SESSION_FILE
-    if not SESSION_ID.fullmatch(session.read_text(encoding="ascii", errors="replace")):
-        session.write_text(uuid4().hex, encoding="ascii")
 
 
-def remove_session(folder, tries=5):
-    """Turn duo off first, then delete. Windows cannot delete files that are still in use."""
+def remove_session(folder, tries=10):
+    """Mark as off first, then delete. Windows cannot delete files that are still in use."""
     # Only direct UUID children of our own state directory can be removed.
     if not (folder.parent == STATE and is_session(folder.name) and not linked(folder)
-            and not linked(closed(folder)) and folder.resolve().parent == STATE.resolve()):
+            and folder.resolve().parent == STATE.resolve()):
         return
-    if has_state(folder):
-        closed(folder).touch()
+    for path in places(folder):
+        if path.exists():
+            off_marker(folder, path.stat().st_ino).touch()
     for attempt in range(tries):
         if attempt:
             time.sleep(.1)
         shutil.rmtree(folder, ignore_errors=True)
-        try:
-            if not legacy_linked():
-                (LEGACY / folder.name).unlink(missing_ok=True)
-        except OSError:
-            pass
-        if not has_state(folder):
-            closed(folder).unlink(missing_ok=True)
+        for path in places(folder)[1:]:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        if not leftovers(folder):
             return
 
 
+def tidy(folder, tries=1):
+    """With the lock held, finish turning off, move old markers and delete expired data."""
+    if not activation(folder)[0]:
+        remove_session(folder, tries)
+    migrate()
+    cleanup(folder)
+
+
+def unchanged(folder, bound):
+    """Tidy up, and return whether duo stayed on or off since this command started."""
+    same = activation(folder) == bound
+    tidy(folder)
+    return same and activation(folder)[0] == bound[0]
+
+
 def turn_off(folder, bound):
-    """Close the activation that was open when this command started, not a newer one."""
+    """Turn off the activation that was on when this command started, not a newer one."""
     if not is_known():
         return
-    try:
-        with locked():
-            current = read_session(folder)
-            if not current or current == bound or bound == "":
-                remove_session(folder)
-            migrate()
-            cleanup(folder)
-    except LockTimeout:
-        if has_state(folder) and not linked(closed(folder)):
-            closed(folder).touch()
-        raise
+    STATE.mkdir(parents=True, exist_ok=True)
+    was_on, key = bound
+    # Takes effect at once. When duo is already off, this stops commands that are about to turn it on.
+    off_marker(folder, key if was_on else uuid4().hex).touch()
+    with locked():
+        tidy(folder, tries=10)
 
 
 def stale(folder, cutoff):
@@ -316,23 +346,21 @@ def is_known():
     return STATE.is_dir() or LEGACY.is_dir()
 
 
-def legacy_linked():
-    return any(linked(path) for path in (LEGACY, LEGACY.parent, LEGACY.parent.parent))
-
-
 def migrate():
     if not LEGACY.is_dir() or legacy_linked():
         return
     for old in LEGACY.iterdir():
         folder = STATE / old.name.lower()
-        if (is_session(old.name) and not linked(old) and old.is_file()
-                and not closed(folder).exists()):
-            try:
-                # Delete the marker first, so that it can never turn duo back on.
-                old.unlink()
+        if not is_session(old.name) or linked(old) or not old.is_file():
+            continue
+        try:
+            if activation(folder)[0]:
                 initialize(folder, create=True)
-            except (OSError, ValueError):
-                continue
+                old.unlink()
+            else:
+                remove_session(folder, tries=1)
+        except (OSError, ValueError):
+            continue
     try:
         LEGACY.rmdir()
     except OSError:
@@ -341,13 +369,17 @@ def migrate():
 
 def cleanup(current):
     cutoff = time.time() - 7 * 86400
-    for folder in STATE.iterdir():
+    for path in STATE.iterdir():
+        folder = STATE / path.name.partition(".")[0]
         try:
-            if folder.suffix == ".closed" and is_session(folder.stem):
-                remove_session(folder.with_suffix(""), tries=1)
-            elif folder != current and is_session(folder.name) and not linked(folder) and (
-                    folder.is_dir() and stale(folder, cutoff)):
-                remove_session(folder)
+            if not is_session(folder.name):
+                continue
+            if path.suffix == ".off":
+                if path.lstat().st_mtime < cutoff and not leftovers(folder):
+                    path.unlink()
+            elif path == folder != current and not linked(folder) and folder.is_dir() and (
+                    not activation(folder)[0] or stale(folder, cutoff)):
+                remove_session(folder, tries=1)
         except OSError:
             continue  # files still in use are retried on the next run
 
@@ -386,21 +418,28 @@ def hook(event, folder, bound):
     command = prompt.strip()
     start = START.match(command)
     if OFF.fullmatch(command):
-        turn_off(folder, bound)
-        message = "雙重 AI協作已關閉。請簡短確認，勿呼叫 Claude。"
-        if closed(folder).exists():
-            message += LEFTOVER
-        elif read_session(folder) is not None:
-            message = "執行關閉時，雙重 AI協作又被重新開啟，目前仍啟用。請告訴使用者，要關閉請再傳一次 $duo off。"
-    elif start or is_known():
+        try:
+            turn_off(folder, bound)
+        except OSError:
+            message = UNCONFIRMED
+        else:
+            message = "雙重 AI協作已關閉。請簡短確認，勿呼叫 Claude。"
+            if activation(folder)[0]:
+                message = "執行關閉時，雙重 AI協作又被重新開啟，目前仍啟用。請告訴使用者，要關閉請再傳一次 $duo off。"
+            elif leftovers(folder):
+                message += LEFTOVER
+    elif not start and not bound[0]:
+        try:
+            if is_known():
+                with locked():
+                    tidy(folder)
+        except OSError:
+            pass  # nothing to record, so the next run can tidy up
+        return
+    else:
         with locked():
-            current = read_session(folder)
-            migrate()
-            cleanup(folder)
-            if current != bound:
+            if not unchanged(folder, bound):
                 return {"systemMessage": CHANGED}
-            if current is None and not start:
-                return
             initialize(folder, create=bool(start))
             (folder / "cwd.txt").write_text(event.get("cwd") or "", encoding="utf-8")
             append_record(folder / "messages.jsonl", prompt=prompt)
@@ -412,8 +451,6 @@ def hook(event, folder, bound):
             "若無法使用，簡述並由 Codex 繼續，勿宣稱已複核。"
             "需求互斥、須由人取捨或同一爭點連兩輪無新證據時，停止討論並直接問使用者。"
         )
-    else:
-        return
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": message}}
 
 
@@ -586,12 +623,11 @@ def failed(exc):
 
 
 CLOSED = "duo 已關閉或重開，未傳送"
+STOPPED = "duo 已關閉或重開，已中止這次請求"
 CHANGED = "處理期間 duo 被關閉或重開，這則內容沒有記錄。"
 LEFTOVER = "部分檔案還在使用中，暫時刪不掉。不會再記錄或送出，之後每次執行都會再試著清除。"
-
-
-def same_session(folder, session_id):
-    return bool(session_id) and read_session(folder) == session_id
+UNCONFIRMED = ("另一個 duo 程序仍在執行，還不能確認已關閉。請執行一次 off，"
+               "在 active 為 false 之前不要說已關閉，也勿呼叫 Claude。")
 
 
 def update_claude():
@@ -610,20 +646,19 @@ def update_claude():
     return {0: UPDATED[0], 0x8A15002B: UPDATED[1]}.get(code, "無法檢查或更新，沿用現有版本")
 
 
-def check_update(folder, session_id):
+def check_update(folder, current):
     """Return the result and whether this call ran the check, or None if duo was turned off."""
     # The first call of an activation creates this file, so an interrupted check is not repeated.
-    # The name keeps an old call from touching a newer activation.
-    checked = folder / f"update-{session_id}.txt"
+    checked = folder / "update.txt"
     with locked():
-        if not same_session(folder, session_id):
+        if activation(folder) != current:
             return None
         if checked.exists():
             return checked.read_text(encoding="utf-8"), False
         checked.write_text(UNFINISHED, encoding="utf-8")
     update = update_claude()
     with locked():
-        if not same_session(folder, session_id):
+        if activation(folder) != current:
             return None
         checked.write_text(update, encoding="utf-8")
     return update, True
@@ -640,7 +675,7 @@ def used_latest_opus(alias, models, update):
     return alias in models and "opus" in alias
 
 
-def consult(brief, project, folder, session_id, update):
+def consult(brief, project, folder, current, update):
     """Make one fresh request. The caller owns activation and the round log."""
     if not brief.strip():
         return solo("簡報空白，未傳送")
@@ -659,14 +694,14 @@ def consult(brief, project, folder, session_id, update):
 
         blocked, notices = scan([project, work] if project else [work])
         deny = [f"Read(//**/{p})" for p in DENIED]
-        deny.extend(f"Read(//**/.duo/*/{p})" for p in (*STATE_FILES, "update-*.txt"))
+        deny.extend(f"Read(//**/.duo/*/{p})" for p in (*STATE_FILES, "update.txt", "session_id.txt"))
         deny.extend(read_rule(path) for path in blocked)
         # A file avoids the Windows command length limit on large deny lists.
         settings = Path(clean) / "settings.json"
         settings.write_text(json.dumps({"disableAllHooks": True, "permissions": {"deny": deny}},
                                        ensure_ascii=False), encoding="utf-8")
         with locked():
-            if not same_session(folder, session_id):
+            if activation(folder) != current:
                 return solo(CLOSED)
             messages = history(folder / "messages.jsonl", MAX_MESSAGES)
             rounds = history(folder / "rounds.jsonl", MAX_ROUNDS, rounds=True)
@@ -679,7 +714,9 @@ def consult(brief, project, folder, session_id, update):
             "自動附件｜先前回合\n" + rounds,
             git_context(project),
         ]
-        prompt = redact("\n\n".join(part for part in sections if part))
+        # A file, so that Claude already has all of it when it starts.
+        request = Path(clean) / "request.txt"
+        request.write_bytes(redact("\n\n".join(part for part in sections if part)).encode("utf-8"))
         # --verbose adds the init event, which names the model that `opus` points to.
         cmd = [CLAUDE, "-p", "--output-format", "json", "--verbose",
                "--model", "opus", "--effort", "xhigh",
@@ -689,18 +726,34 @@ def consult(brief, project, folder, session_id, update):
                "--tools", "WebSearch,WebFetch,Read,Glob,Grep", "--allowedTools", "WebSearch,WebFetch",
                "--add-dir", work, "--settings", settings, "--append-system-prompt", REVIEWER]
         # duo may have been turned off or restarted during the login check or scan.
-        with locked():
-            if not same_session(folder, session_id):
+        with request.open("rb") as stdin, locked():
+            if activation(folder) != current:
                 return solo(CLOSED)
-            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                    stderr=subprocess.PIPE, cwd=project or work, env=env)
-        with proc:
+            # Windows cannot delete this open file. So duo cannot be turned on again, with new
+            # files in work, until this Claude process has ended.
+            in_use = (folder / "messages.jsonl").open("rb")
             try:
-                stdout, stderr = proc.communicate(prompt.encode("utf-8"), timeout=360)
-            except BaseException:
-                proc.kill()
-                proc.communicate()
+                proc = subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                        cwd=project or work, env=env)
+            except OSError:
+                in_use.close()
                 raise
+        deadline = time.monotonic() + REPLY_SECONDS
+        with in_use, proc:
+            try:
+                while True:
+                    try:
+                        stdout, stderr = proc.communicate(timeout=.2)
+                        break
+                    except subprocess.TimeoutExpired:
+                        if activation(folder) != current:
+                            return solo(STOPPED)
+                        if time.monotonic() > deadline:
+                            raise
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.communicate()
     rows = json.loads(stdout) if stdout.strip().startswith((b"[", b"{")) else []
     rows = rows if isinstance(rows, list) else [rows]
     data = next((row for row in reversed(rows) if row.get("type") == "result"), {})
@@ -736,29 +789,31 @@ def main():
     if linked(STATE) or linked(STATE.parent):
         raise ValueError("unsafe state root")
     # Read first. A command never writes to, sends from or deletes a newer activation.
-    bound = read_session(folder)
+    bound = activation(folder)
     if args.action == "hook":
         return hook(event, folder, bound)
     if args.action == "off":
-        turn_off(folder, bound)
-        return {"active": read_session(folder) is not None,
-                **({"notice": LEFTOVER} if closed(folder).exists() else {})}
+        try:
+            turn_off(folder, bound)
+        except OSError:
+            return {"active": None, "notice": UNCONFIRMED}
+        active = activation(folder)[0]
+        return {"active": active, **({"notice": LEFTOVER} if not active and leftovers(folder) else {})}
     inactive = solo("本對話未啟用") if args.action == "ask" else {"active": False}
     if args.action != "on" and not is_known():
         return inactive
     prompt = "" if args.action != "on" or sys.stdin.isatty() else sys.stdin.read()
     with locked():
-        current = read_session(folder)
-        migrate()
-        cleanup(folder)
-        if args.action == "ask" and current != bound:
+        same = unchanged(folder, bound)
+        active = activation(folder)[0]
+        if args.action == "ask" and not same:
             return solo(CLOSED)
-        if args.action == "on" and current != bound:
-            return {"active": current is not None, "notice": CHANGED}
-        if args.action != "on" and current is None:
+        if args.action == "on" and not same:
+            return {"active": active, "notice": CHANGED}
+        if args.action != "on" and not active:
             return inactive
         initialize(folder, create=args.action == "on")
-        session_id = read_session(folder)
+        current = activation(folder)
         cwd = folder / "cwd.txt"
         if args.action == "on" and not cwd.stat().st_size:
             cwd.write_text(str(Path.cwd()), encoding="utf-8")
@@ -772,22 +827,24 @@ def main():
         return {"active": True, "project": str(project) if project else None,
                 "work": str(folder / "work")}
     brief = sys.stdin.read()
-    checked = check_update(folder, session_id)
+    checked = check_update(folder, current)
     if not checked:
         return solo(CLOSED)
     update, first = checked
     try:
-        result = consult(brief, project, folder, session_id, update)
+        result = consult(brief, project, folder, current, update)
     except FAILURES as exc:
         result = failed(exc)
     if first or update not in UPDATED:
         result["claude_code_update"] = update
-    if result["mode"] == "claude":
-        try:
-            with locked():
-                if same_session(folder, session_id):  # not turned off while Claude was running
-                    append_record(folder / "rounds.jsonl", brief=brief, answer=result["answer"])
-        except OSError:
+    try:
+        with locked():
+            if activation(folder) != current:
+                tidy(folder)  # this call may have kept files in use
+            elif result["mode"] == "claude":
+                append_record(folder / "rounds.jsonl", brief=brief, answer=result["answer"])
+    except OSError:
+        if result["mode"] == "claude":
             result["notice"] = "本輪沒有寫入本機紀錄"
     return result
 

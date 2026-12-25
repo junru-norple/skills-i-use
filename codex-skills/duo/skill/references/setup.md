@@ -36,7 +36,7 @@ $command = '"{0}" -I -X utf8 "{1}" hook' -f $py,$script
 - 新對話用 `$duo` 開啟。另送一則有獨特小細節的寫作要求，確認提案與複核各有一次有效 `mode=claude`，且 Claude 看得到原話及成品。純開關不呼叫模型。
 - 驗證原話傳遞時，選一個全新的公開測試字串，只在使用者原話中給出。明確要求 Claude 在首輪回覆逐字引用一次，並要求 Codex 在每次簡報只描述引用要求，成品也不放該字串。關閉前逐筆檢查 `rounds.jsonl` 的 `brief` 均無該字串，且首筆 `answer` 有完整字串。之後自動附上的先前回覆仍屬於 `answer`。
 - `$duo status` 可查本對話的 `project` 和 `work`。Hook 在每則訊息更新工作目錄，家目錄、家目錄的上層、桌面、磁碟根目錄及 duo 紀錄目錄不作為專案。手動覆寫使用 `ask --project "專案絕對路徑"`。
-- 第一次執行會把 `%USERPROFILE%\.codex\duo\active\<對話ID>` 的舊標記轉換到 `%USERPROFILE%\.duo\<對話ID>\`，保持啟用。新目錄含 `cwd.txt`、`session_id.txt`、`update-<代號>.txt`、`messages.jsonl`、`rounds.jsonl` 及 `work\`。在這個目錄內，Claude 只可直接讀取 `work\`。腳本遮蔽金鑰後附上原話與先前回合。無專案時 Claude 從 work 啟動，Codex 先把每版成品存進 work。`.codex` 仍禁止讀取。
-- `session_id.txt` 保存本次啟用的隨機代號。舊版對話會自動補建此檔並保留既有紀錄。關閉再開會換新代號，`ask` 只在代號仍相符時送出內容和寫入回覆。`update-<代號>.txt` 記錄本次啟用的更新檢查結果，檔名使用同一個代號。同時有多個 `ask` 時，只有第一個會檢查更新。
-- 遮蔽與有上限的掃描可能漏掉機密。開啟前請確認目前資料夾與後續訊息都能交給 Claude。需要保留的成品請另存，再傳「關閉雙重 AI協作」或 `$duo off`。確認本對話資料夾已刪除，下一項任務不再呼叫 Claude。若 `off` 回報 `notice`，代表檔案仍在使用中，`%USERPROFILE%\.duo\<對話ID>.closed` 會讓 duo 保持關閉，之後每次執行都會再試著清除，清除前無法重新開啟。`%USERPROFILE%\.duo\lock` 是空的鎖定檔，用來避免多個 duo 程序同時讀寫。腳本每次執行會清理其他超過 7 天未變動的對話。
+- 第一次執行會把 `%USERPROFILE%\.codex\duo\active\<對話ID>` 的舊標記轉換到 `%USERPROFILE%\.duo\<對話ID>\`，保持啟用。新目錄含 `cwd.txt`、`update.txt`、`messages.jsonl`、`rounds.jsonl` 及 `work\`。在這個目錄內，Claude 只可直接讀取 `work\`。腳本遮蔽金鑰後附上原話與先前回合。無專案時 Claude 從 work 啟動，Codex 先把每版成品存進 work。`.codex` 仍禁止讀取。
+- 關閉再開會建立新的資料夾。每個指令開始時先記下資料夾的檔案編號，編號不同就不記錄、不送出，也不刪除新的檔案。舊版對話保留既有紀錄，其中的 `session_id.txt` 不再使用。`update.txt` 記錄本次啟用的更新檢查結果。同時有多個 `ask` 時，只有第一個會檢查更新。
+- 遮蔽與有上限的掃描可能漏掉機密。開啟前請確認目前資料夾與後續訊息都能交給 Claude。需要保留的成品請另存，再傳「關閉雙重 AI協作」或 `$duo off`。確認本對話資料夾已刪除，下一項任務不再呼叫 Claude。關閉時會在 `%USERPROFILE%\.duo\` 留下空白標記 `<對話ID>.<編號>.off`，7 天後清除。若 `off` 的 `active` 為 `false` 且有 `notice`，代表檔案仍在使用中，標記會讓 duo 保持關閉，之後每次執行都會再試著清除，清除前無法重新開啟。若 `active` 為 `null`，代表另一個 duo 程序占用超過 3 秒，還沒確認關閉，請再執行一次 `off`。`%USERPROFILE%\.duo\lock` 是空的鎖定檔，用來避免多個 duo 程序同時讀寫。腳本每次執行會清理其他超過 7 天未變動的對話。
 - 若要移除，先在啟用的對話中關閉協作。顯示 Hook 移除內容並獲同意後，只移除 duo 的命令，再移除技能。

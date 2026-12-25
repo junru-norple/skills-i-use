@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import time
 
 
 args = sys.argv[1:]
@@ -18,6 +19,7 @@ elif "-p" in args:
         "effort": os.environ["CLAUDE_CODE_EFFORT_LEVEL"],
         "key_present": "ANTHROPIC_API_KEY" in os.environ,
     }), encoding="utf-8")
+    time.sleep(float(os.getenv("DUO_TEST_WAIT", "0")))
     rows = [
         {"type": "system", "subtype": "init", "model": os.getenv("DUO_TEST_ALIAS", "fake-opus")},
         {"type": "assistant", "message": {}},

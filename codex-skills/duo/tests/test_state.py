@@ -79,45 +79,30 @@ class ThreadStateTests(unittest.TestCase):
         self.cli("on", "不應重複補記")
         self.assertEqual(self.prompts(), ["第一則 [已遮蔽]"])
 
-    def test_session_id_changes_only_after_reopening(self):
-        marker = self.state / "session_id.txt"
+    def test_only_reopening_creates_a_new_folder(self):
         self.submit("$duo 開始")
-        first = marker.read_text(encoding="ascii").strip()
-        self.assertRegex(first, r"^[0-9a-f]{32}$")
+        first = self.state.stat().st_ino
         self.submit("繼續")
         self.cli("status")
         self.cli("on", "重複啟用")
-        self.assertEqual(marker.read_text(encoding="ascii").strip(), first)
+        self.assertEqual(self.state.stat().st_ino, first)
         self.cli("off")
-        self.assertFalse(marker.exists())
+        self.assertFalse(self.state.exists())
         self.cli("on", "重新開啟")
-        second = marker.read_text(encoding="ascii").strip()
-        self.assertRegex(second, r"^[0-9a-f]{32}$")
-        self.assertNotEqual(second, first)
+        self.assertNotEqual(self.state.stat().st_ino, first)
+        self.assertEqual(self.prompts(), ["重新開啟"])
 
-    def test_session_id_added_to_existing_state_without_losing_history(self):
+    def test_state_from_an_older_version_keeps_its_history(self):
         (self.state / "work").mkdir(parents=True)
-        logs = {"messages.jsonl": '{"prompt":"原話"}\n',
+        logs = {"messages.jsonl": '{"prompt":"原話"}\n', "session_id.txt": "代號",
                 "rounds.jsonl": '{"brief":"簡報","answer":"回覆"}\n'}
         for name, contents in logs.items():
             (self.state / name).write_text(contents, encoding="utf-8")
         self.assertTrue(self.cli("status")["active"])
-        marker = self.state / "session_id.txt"
-        self.assertRegex(marker.read_text(encoding="ascii").strip(), r"^[0-9a-f]{32}$")
         for name, contents in logs.items():
             self.assertEqual((self.state / name).read_text(encoding="utf-8"), contents)
-
-    def test_damaged_session_id_is_replaced_and_never_blocks_turning_off(self):
-        marker = self.state / "session_id.txt"
-        for damaged in (b"", b"\xff\xfe", "代號".encode(), b"../other"):
-            with self.subTest(damaged=damaged):
-                self.submit("$duo 開始")
-                marker.write_bytes(damaged)
-                self.assertTrue(self.cli("status")["active"])
-                self.assertRegex(marker.read_text(encoding="ascii"), r"^[0-9a-f]{32}$")
-                marker.write_bytes(damaged)
-                self.assertFalse(self.cli("off")["active"])
-                self.assertFalse(self.state.exists())
+        self.assertFalse(self.cli("off")["active"])
+        self.assertFalse(self.state.exists())
 
     def test_hook_masks_keys_before_writing(self):
         prefixes = ["sk-", "sk-ant-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"]
@@ -173,7 +158,12 @@ class ThreadStateTests(unittest.TestCase):
             for item in (log, path):
                 os.utime(item, (stamp, stamp))
         (edited / "messages.jsonl").touch()
+        markers = [self.state.parent / f"{uuid4()}.1.off" for _ in range(2)]
+        for marker, age in zip(markers, (8, 6)):
+            marker.touch()
+            os.utime(marker, (time.time() - age * 86400,) * 2)
         self.assertTrue(self.cli("status")["active"])
+        self.assertEqual([marker.exists() for marker in markers], [False, True])
         self.assertFalse(expired.exists())
         self.assertTrue(recent.is_dir())
         self.assertTrue(edited.is_dir())
