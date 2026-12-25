@@ -174,14 +174,12 @@ def off_markers(folder):
                         if name.startswith(folder.name + ".") and name.endswith(".off")))
 
 
-def activation(folder):
-    """Return whether duo is on, and a value that changes whenever it is turned on or off.
+def active_number(folder):
+    """Return the number of the activation that is on, or None.
 
     Turning duo on creates a new folder, which gets its own file number. Turning it off
     leaves a marker named after that number, so it can never affect a newer activation.
     """
-    # Read the markers first, so that a change while this runs still shows up later.
-    markers = off_markers(folder)
     numbers = []
     for path in reversed(places(folder)):  # an old marker is only deleted once its folder exists
         try:
@@ -191,8 +189,15 @@ def activation(folder):
     # A folder made from an old marker keeps that marker's number, see migrate().
     numbers += [name.removesuffix(".old") for name in names(folder) if name.endswith(".old")]
     if numbers and not any(off_marker(folder, number).exists() for number in numbers):
-        return True, numbers[-1]
-    return False, markers
+        return numbers[-1]
+
+
+def activation(folder):
+    """Return whether duo is on, and a value that changes whenever it is turned on or off."""
+    # Read the markers first, so that a change while this runs still shows up later.
+    markers = off_markers(folder)
+    number = active_number(folder)
+    return (True, number) if number else (False, markers)
 
 
 def changed(folder, current):
@@ -246,7 +251,7 @@ def remove_session(folder, tries=10):
 
 def tidy(folder, tries=1):
     """With the lock held, finish turning off, move old markers and delete expired data."""
-    if not activation(folder)[0]:
+    if not active_number(folder):
         remove_session(folder, tries)
     migrate()
     cleanup(folder)
@@ -320,7 +325,7 @@ def migrate():
                 (new / f"{number}.old").touch()
                 new.rename(folder)
                 initialize(folder, create=False)
-            if activation(folder)[0]:
+            if active_number(folder):
                 old.unlink()
             else:
                 remove_session(folder, tries=1)
@@ -335,10 +340,13 @@ def migrate():
 def cleanup(current):
     # Markers stay, so that a command held up for days still finds that duo was turned off.
     cutoff = time.time() - 7 * 86400
+    deadline = time.monotonic() + 1  # other conversations wait for the lock, the next run goes on
     for folder in STATE.iterdir():
+        if time.monotonic() > deadline:
+            return
         try:
             if (is_session(folder.name) and folder != current and not linked(folder) and folder.is_dir()
-                    and (not activation(folder)[0] or stale(folder, cutoff))):
+                    and (not active_number(folder) or stale(folder, cutoff))):
                 remove_session(folder, tries=1)
         except OSError:
             continue  # files still in use are retried on the next run

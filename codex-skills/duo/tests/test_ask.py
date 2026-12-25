@@ -473,11 +473,28 @@ class AskTests(unittest.TestCase):
         with patch.object(self.duo, "redact", slow), patch.object(self.duo, "LOCK_SECONDS", 0):
             self.submit("第二則")
             self.ask("簡報")
+            self.assertIn("簡報", (self.folder / "rounds.jsonl").read_text(encoding="utf-8"))
             self.off()
             self.assertTrue(self.call("on", "重開的原話")["active"])
         for text in ("第二則", "簡報", "重開的原話"):
             self.assertIn(text, seen)
         self.assertIn("重開的原話", (self.folder / "messages.jsonl").read_text(encoding="utf-8"))
+
+    def test_tidying_up_a_full_folder_is_short_and_goes_on_later(self):
+        self.reopen()
+        others = [self.folder.with_name(str(uuid4())) for _ in range(5)]
+        for folder in others:
+            folder.mkdir()
+            self.duo.off_marker(folder, folder.stat().st_ino).touch()
+        clock, listed, real = iter(range(1000)), [], self.duo.names
+        with patch.object(self.duo.time, "monotonic", lambda: next(clock)), patch.object(
+                self.duo, "names", lambda folder: listed.append(folder) or real(folder)):
+            self.duo.cleanup(self.folder)
+        self.assertNotIn(self.duo.STATE, listed)  # never lists everything again for each conversation
+        self.assertTrue(any(folder.exists() for folder in others))
+        self.duo.cleanup(self.folder)
+        self.assertFalse(any(folder.exists() for folder in others))
+        self.assertTrue(self.duo.activation(self.folder)[0])
 
     def test_a_late_off_does_not_lose_a_message_after_reopening(self):
         self.reopen()
