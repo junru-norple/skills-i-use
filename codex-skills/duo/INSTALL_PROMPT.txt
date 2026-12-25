@@ -2,7 +2,7 @@
 
 Repository: https://github.com/junru-norple/skills-i-use
 Version: 2.1
-Commit: 9279784439e7637f0ed7fe203f131b015d89a197
+Commit: e96382d97338010d2ca275d3631c060607a8c26f
 Skill directory: codex-skills/duo/skill
 Skill name: duo
 Destination: %USERPROFILE%\.agents\skills\duo
@@ -32,7 +32,7 @@ During installation, do not run duo.py or change the records and deliverables in
 
 SHA-256 (paths relative to the skill directory)
 711b64801cb8eef29f2083c0a9e0fb2e1abdb35135b642c0945354da509258a0  LICENSE
-da66a85ab51e1364f0e641a63a5629f85d7fca4195010211a26f182623c0adaa  SKILL.md
+fae6489220f3e8748af84e4ecfdce442b66d34aad360d1d74390e52a1b81ef78  SKILL.md
 00e14573763c692b913fc873212d10eea4bb64f7b0fa50357d40d47dcc5c8000  agents/openai.yaml
-0f9045d9bbaec8b4dc4aba3d1258af073dfecbf5ce7da45995622bf379d8606d  references/setup.md
-66359ab46a03c27dbbed50c0825d11ae4fbf2ca7cbbed5fc512ade8a8e3b037b  scripts/duo.py
+bc204829d274288b507edf2c96bed4adc8072a153ff21c78fb46cddd7a7251e2  references/setup.md
+440b1474b9ebcf74c0441dc9eb68e745936e998922e8acf254a633645638f84f  scripts/duo.py
