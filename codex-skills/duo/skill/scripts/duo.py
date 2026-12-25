@@ -239,8 +239,17 @@ def off_marker(folder, key):
     return folder.with_name(f"{folder.name}.{key}.off")
 
 
+def names(folder):
+    """List a folder. One that exists but cannot be read is an error, never an empty one."""
+    try:
+        return os.listdir(folder)
+    except FileNotFoundError:
+        return []
+
+
 def off_markers(folder):
-    return tuple(sorted(path.name for path in STATE.glob(f"{folder.name}.*.off")))
+    return tuple(sorted(name for name in names(STATE)
+                        if name.startswith(folder.name + ".") and name.endswith(".off")))
 
 
 def activation(folder):
@@ -254,13 +263,21 @@ def activation(folder):
     numbers = []
     for path in reversed(places(folder)):  # an old marker is only deleted once its folder exists
         try:
-            # A folder made from an old marker keeps that marker's number, see migrate().
-            numbers = [str(path.stat().st_ino), *(old.stem for old in folder.glob("*.old"))]
-        except OSError:
+            numbers = [str(path.stat().st_ino)]
+        except FileNotFoundError:
             continue
+    # A folder made from an old marker keeps that marker's number, see migrate().
+    numbers += [name.removesuffix(".old") for name in names(folder) if name.endswith(".old")]
     if numbers and not any(off_marker(folder, number).exists() for number in numbers):
         return True, numbers[-1]
     return False, markers
+
+
+def changed(folder, current):
+    try:
+        return activation(folder) != current
+    except OSError:
+        return True  # unknown, so do not rely on it
 
 
 def initialize(folder, *, create):
@@ -319,18 +336,24 @@ def unchanged(folder, bound):
 
 def turn_off(folder, bound):
     """Turn off the activation that was on when this command started, not a newer one."""
-    was_on, key = bound
-    finished = False
+    was_on, number = bound
+    finished, active = False, None
     try:
         STATE.mkdir(parents=True, exist_ok=True)
-        # Takes effect at once. When duo is already off, this stops commands about to turn it on.
-        off_marker(folder, key if was_on else uuid4().hex).touch()
+        if was_on:
+            off_marker(folder, number).touch()  # takes effect at once
+        # Also a unique one, which stops commands that are about to turn duo on.
+        off_marker(folder, uuid4().hex).touch()
         with locked():
             tidy(folder, tries=10)
         finished = True
     except OSError:
         pass
-    if activation(folder)[0]:
+    try:
+        active = activation(folder)[0]
+    except OSError:
+        finished = False
+    if active:
         return {"active": True, "notice": STILL_ON}
     if not finished:
         return {"active": None, "notice": UNCONFIRMED}
@@ -364,8 +387,8 @@ def migrate():
             number = old.stat().st_ino
             # Convert it only once. It can still be here later because another program has it open.
             if not folder.exists() and not off_marker(folder, number).exists():
-                new = folder.with_name(f"{folder.name}.new")  # so that others never see it half done
-                shutil.rmtree(new, ignore_errors=True)
+                # Prepared under another name, so that others never see it half done.
+                new = folder.with_name(f"{folder.name}.{uuid4().hex}.new")
                 new.mkdir()
                 (new / f"{number}.old").touch()
                 new.rename(folder)
@@ -632,7 +655,7 @@ STOPPED = "duo 已關閉或重開，已中止這次請求"
 CHANGED = "處理期間 duo 被關閉或重開，這則內容沒有記錄。不要執行 on 或 ask，先問使用者要不要開啟。"
 LEFTOVER = "部分檔案還在使用中，暫時刪不掉。不會再記錄或送出，之後每次執行都會再試著清除。"
 STILL_ON = "目前仍啟用，可能在關閉期間又被重新開啟。不要自行再執行 off，先問使用者要不要關閉。"
-UNCONFIRMED = ("已停止記錄，但另一個 duo 程序仍在執行，還不能確認已關閉。請執行 status，"
+UNCONFIRMED = ("還不能確認已關閉，可能有其他程式正在使用 duo 的檔案。請執行 status，"
                "active 為 false 才算關閉。在那之前勿呼叫 Claude。")
 
 
@@ -752,7 +775,7 @@ def consult(brief, project, folder, current, update):
                         stdout, stderr = proc.communicate(timeout=.2)
                         break
                     except subprocess.TimeoutExpired:
-                        if activation(folder) != current:
+                        if changed(folder, current):
                             return solo(STOPPED)
                         if time.monotonic() > deadline:
                             raise
@@ -795,10 +818,15 @@ def main():
     if linked(STATE) or linked(STATE.parent):
         raise ValueError("unsafe state root")
     # Read first. A command never writes to, sends from or deletes a newer activation.
-    markers = off_markers(folder)
-    bound = activation(folder)
-    if off_markers(folder) != markers:
-        bound = False, markers  # turned off while this was reading, so it matches nothing later
+    try:
+        markers = off_markers(folder)
+        bound = activation(folder)
+        if off_markers(folder) != markers:
+            bound = False, markers  # turned off while this was reading, so it matches nothing later
+    except OSError:
+        if args.action == "off":
+            return {"active": None, "notice": UNCONFIRMED}
+        raise
     if args.action == "hook":
         return hook(event, folder, bound)
     if args.action == "off":
@@ -843,16 +871,20 @@ def main():
         result = failed(exc)
     if first or update not in UPDATED:
         result["claude_code_update"] = update
-    try:
-        with locked():
-            if activation(folder) != current:
-                tidy(folder)  # this call may have kept files in use
-                result = solo(STOPPED)
-            elif result["mode"] == "claude":
-                append_record(folder / "rounds.jsonl", brief=brief, answer=result["answer"])
-    except OSError:
-        if result["mode"] == "claude":
+    if result["mode"] == "claude":
+        try:
+            with locked():
+                if activation(folder) == current:
+                    append_record(folder / "rounds.jsonl", brief=brief, answer=result["answer"])
+        except OSError:
             result["notice"] = "本輪沒有寫入本機紀錄"
+    if changed(folder, current):  # drops a reply that arrived just as duo was turned off
+        result = solo(STOPPED)
+        try:
+            with locked():
+                tidy(folder)  # this call may have kept files in use
+        except OSError:
+            pass  # the next run tries again
     return result
 
 

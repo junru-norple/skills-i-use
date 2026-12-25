@@ -555,9 +555,56 @@ class AskTests(unittest.TestCase):
         self.late(self.commands()["ask"], lambda: self.call("status", ""))
         self.assertTrue(self.capture.exists())
 
+    def test_commands_stop_when_the_state_cannot_be_read(self):
+        def unreadable(path="."):
+            raise PermissionError("in use by another program")
+
+        for name, command in self.commands().items():
+            self.off()
+            self.reopen()
+            with self.subTest(command=name), patch.object(self.duo.os, "listdir", unreadable):
+                try:
+                    result = command()
+                except OSError:
+                    result = None
+                if name == "off":
+                    self.assertIsNone(result["active"])
+            self.assertNotIn("舊原話", (self.folder / "messages.jsonl").read_text(encoding="utf-8"))
+            self.assertFalse(self.capture.exists())
+
+    def test_two_simultaneous_offs_both_stop_a_waiting_on(self):
+        self.submit("$duo 任務")
+        bound = self.duo.activation(self.folder)
+        self.off()
+        self.late(self.commands()["on"], lambda: self.duo.turn_off(self.folder, bound))
+        self.assertFalse(self.folder.exists())
+
+    def test_a_reply_that_arrives_after_turning_off_is_dropped(self):
+        def busy():
+            raise OSError("another duo process is still busy")
+
+        for stuck in (False, True):
+            self.submit("$duo 任務")
+            lock = patch.object(self.duo, "locked", busy)
+
+            def consult(*args):
+                self.off()
+                if stuck:
+                    lock.start()
+                    self.addCleanup(patch.stopall)
+                return {"mode": "claude", "answer": "晚到的回覆"}
+
+            with self.subTest(stuck=stuck), patch.object(self.duo, "consult", consult):
+                result = self.call("ask", "舊簡報")
+                self.assertEqual((result["mode"], result["reason"]), ("codex-only", self.duo.STOPPED))
+            patch.stopall()
+
     def test_a_converted_folder_only_appears_once_it_has_the_old_number(self):
         real, seen = Path.touch, []
         number = self.old_marker().stat().st_ino
+        other = self.folder.with_name(f"{self.thread}.new") / "draft.txt"
+        other.parent.mkdir()
+        other.touch()
 
         def touch(path, *args, **kwargs):
             real(path, *args, **kwargs)
@@ -567,6 +614,7 @@ class AskTests(unittest.TestCase):
         with patch.object(Path, "touch", touch):
             self.assertTrue(self.call("status", "")["active"])
         self.assertEqual(seen, [(str(number), False)])
+        self.assertTrue(other.exists())
         self.assertEqual(self.duo.activation(self.folder), (True, str(number)))
 
     def test_turning_off_while_an_old_marker_is_converted(self):
