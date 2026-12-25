@@ -14,6 +14,8 @@ $claude = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\Anthropic.ClaudeCode_Micr
 
 預期結果為 `True`、Python 版本、`loggedIn=True` 和 `authMethod=claude.ai`。詳細參數見 [Claude Code CLI](https://code.claude.com/docs/en/cli-reference)。
 
+腳本用 `opus` 別名取得最新的 Opus。別名指向哪一版由 Claude Code 的版本決定，而 [WinGet 版不會自動更新](https://code.claude.com/docs/en/setup)，所以每次開啟 duo 後的第一次 `ask` 會執行 `winget upgrade --id Anthropic.ClaudeCode --exact --source winget --silent --disable-interactivity`。其他 Claude Code 視窗正在執行時，更新可能失敗，duo 會沿用現有版本並回報。
+
 ## 安裝及 Hook
 
 將倉庫的 `codex-skills/duo/skill/` **內容**安裝到 `%USERPROFILE%\.agents\skills\duo\`，讓 `SKILL.md` 位於最上層。更新時整個覆蓋該技能，不詢問、不備份。不要安裝 `tests/`。

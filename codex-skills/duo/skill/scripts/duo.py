@@ -52,7 +52,9 @@ REFERENCE = re.compile(
     r"<[^<>]+>|\$\{.+\}|\{\{.+\}\}|\$[\w.]+|%[\w.]+%"
     r"|(?:os\.environ|process\.env|env)(?:\.\w+|\[.+\])"
     r"|[a-z_][\w.]*\s*(?:\(.*\)|\[.+\])"
-    r"|(?:str|string|bytes|int|bool|float|SecretStr|SecretBytes)(?:\s*\|\s*None)?", re.I
+    r"|(?:str|string|bytes|int|bool|float|SecretStr|SecretBytes)(?:\s*\|\s*None)?"
+    # Documentation placeholders: YOUR_API_KEY, your-token-here, xxxxxxxx, ********
+    r"|your(?:[-_ ][a-z]+)+|x+|\*+", re.I
 )
 # Preserve masking for explicit wire credentials without making a generic
 # unquoted assignment or an HTTP example a reason to deny an entire file.
@@ -388,6 +390,22 @@ def solo(reason):
     return {"mode": "codex-only", "reason": reason}
 
 
+def update_claude():
+    """Install a newer Claude Code if WinGet has one.
+
+    WinGet installs never update themselves, and the `opus` alias only reaches a
+    new Opus release after Claude Code itself is updated.
+    """
+    try:
+        code = subprocess.run(["winget", "upgrade", "--id", "Anthropic.ClaudeCode", "--exact",
+                               "--source", "winget", "--silent", "--disable-interactivity"],
+                              capture_output=True, timeout=600).returncode & 0xFFFFFFFF
+    except (OSError, subprocess.TimeoutExpired):
+        code = None
+    # 0x8A15002B is WinGet's "no applicable update".
+    return {0: "已更新到最新版", 0x8A15002B: "已是最新版"}.get(code, "無法檢查或更新，沿用現有版本")
+
+
 def consult(brief, project, folder):
     """Make one fresh request. The caller owns activation and the round log."""
     if not brief.strip():
@@ -423,7 +441,9 @@ def consult(brief, project, folder):
             git_context(project),
         ]
         prompt = redact("\n\n".join(part for part in sections if part))
-        cmd = [CLAUDE, "-p", "--output-format", "json", "--model", "opus", "--effort", "xhigh",
+        # --verbose adds the init event, which names the model that `opus` points to.
+        cmd = [CLAUDE, "-p", "--output-format", "json", "--verbose",
+               "--model", "opus", "--effort", "xhigh",
                "--restricted", "--safe-mode", "--no-chrome", "--no-session-persistence",
                "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
                "--permission-prompts", "none", "--permission-mode", "dontAsk",
@@ -431,7 +451,10 @@ def consult(brief, project, folder):
                "--add-dir", work, "--settings", settings, "--append-system-prompt", REVIEWER]
         proc = subprocess.run(cmd, input=prompt.encode("utf-8"), cwd=project or work, env=env,
                               capture_output=True, timeout=360)
-    data = json.loads(proc.stdout) if proc.stdout.strip().startswith(b"{") else {}
+    rows = json.loads(proc.stdout) if proc.stdout.strip().startswith((b"[", b"{")) else []
+    rows = rows if isinstance(rows, list) else [rows]
+    data = next((row for row in reversed(rows) if row.get("type") == "result"), {})
+    latest = next((row.get("model") for row in rows if row.get("subtype") == "init"), None)
     answer = data.get("result")
     if (proc.returncode or data.get("type") != "result" or data.get("subtype") != "success"
             or data.get("is_error") or not isinstance(answer, str) or not answer.strip()):
@@ -439,8 +462,10 @@ def consult(brief, project, folder):
         if re.search(r"rate.?limit|usage limit|quota|out of .*usage|hit your limit|429", error, re.I):
             return solo("Claude 額度或頻率受限")
         return solo("Claude 未成功回覆，請檢查連線、模型權限或登入狀態")
-    return {"mode": "claude", "models": list(data.get("modelUsage") or {}),
-            "requested_effort": "xhigh", "answer": redact(answer.strip())}
+    models = list(data.get("modelUsage") or {})
+    return {"mode": "claude", "models": models, "latest_opus": latest,
+            "used_latest_opus": latest in models, "requested_effort": "xhigh",
+            "answer": redact(answer.strip())}
 
 
 def main():
@@ -488,9 +513,18 @@ def main():
         return solo("請指定專案絕對路徑")
     project = project_path(source)
     if args.action == "ask":
-        session_id = (folder / SESSION_FILE).read_text(encoding="ascii")
+        marker = folder / SESSION_FILE
+        session_id = marker.read_text(encoding="ascii")
         brief = sys.stdin.read()
+        update = None
+        if not (folder / "rounds.jsonl").stat().st_size:  # no reply yet since duo was turned on
+            update = update_claude()
+            # duo may have been turned off or restarted while WinGet was running.
+            if not marker.is_file() or marker.read_text(encoding="ascii") != session_id:
+                return solo("更新期間 duo 已關閉或重開，未傳送")
         result = consult(brief, project, folder)
+        if update:
+            result["claude_code_update"] = update
         if result["mode"] == "claude":
             try:
                 append_record(folder / "rounds.jsonl", expected_session=session_id,

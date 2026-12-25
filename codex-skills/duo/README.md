@@ -32,7 +32,7 @@ $duo
 - **Git 變更**。自動附上授權目錄內的 `git diff HEAD` 與未追蹤檔名。差異超過 200,000 位元組時改附統計，請 Claude 直接讀取相關檔案。
 - **權限與遮蔽**。只提供 Read、Glob、Grep、WebSearch 和 WebFetch。腳本在記錄及送出前把符合特徵的金鑰換成 `[已遮蔽]`。保留原有禁讀清單，包括 `.env`、`.git`、`.codex` 和 `.claude`。每次呼叫前再掃描專案與 work，暫時禁止讀取疑似含金鑰的檔案並列出檔名。掃描略過 `.git`、`node_modules`、虛擬環境、二進位檔與大於 1 MiB 的檔案。達 5,000 檔或 20 秒上限時會提示掃描未完成。
 
-掃描會辨識 PEM 私鑰、常見服務金鑰、AWS、Google、Slack 憑證和 JWT。一般密碼或金鑰欄位須有引號包住的字面值，去除首尾空白後至少 8 個字元，才進一步判斷。掃描和文字遮蔽都會排除常見的佔位符、環境變數引用、函式呼叫及型別註記。傳送文字時也會遮蔽明確的 HTTP Bearer 憑證與 AWS 私密存取金鑰。
+掃描會辨識 PEM 私鑰、常見服務金鑰、AWS、Google、Slack 憑證和 JWT。一般密碼或金鑰欄位須有引號包住的字面值，去除首尾空白後至少 8 個字元，才進一步判斷。掃描和文字遮蔽都會排除環境變數引用、函式呼叫、型別註記，以及這幾種佔位符：`<...>`、`${...}`、`YOUR_API_KEY`、`your-token-here`、整串的 `x` 或 `*`。帶有服務前綴的範例（例如 `sk-` 後面接一長串 `x`）仍會當成金鑰。傳送文字時也會遮蔽明確的 HTTP Bearer 憑證與 AWS 私密存取金鑰。
 
 遮蔽和掃描可能漏掉機密，例如缺少服務特徵且未加引號的密碼。略過掃描的檔案不一定禁止讀取。Git 差異仍會以遮蔽後的文字附上。請只在能分享相關內容的對話中開啟。
 
@@ -42,7 +42,11 @@ $duo
 
 腳本首次執行會將 `%USERPROFILE%\.codex\duo\active\` 的舊標記轉成新格式，維持開啟。每次執行會清除其他超過 7 天沒有變動的對話資料夾，也一併關閉那些對話的 duo。這些刪除只涵蓋本機的 duo 資料。
 
-正常每項實質任務至少呼叫兩次，有修改可能需要更多次複核。每次都以新的會話要求 Opus、xhigh，最多等模型 360 秒，重送附件會消耗 Claude 訂閱用量。只有 `mode=claude` 且有有效回覆才算參與。逾時、未登入或額度不足時，Codex 說明缺少的複核並獨立完成。使用者要求雙方同意的動作仍須等待。
+正常每項實質任務至少呼叫兩次，有修改可能需要更多次複核。每次都以新的會話要求最新的 Opus、xhigh，最多等模型 360 秒，重送附件會消耗 Claude 訂閱用量。
+
+模型用 Claude Code 的 [`opus` 別名](https://code.claude.com/docs/en/model-config)，新版 Opus 要等 Claude Code 更新後才會用到。**每次開啟 duo 後的第一次呼叫，腳本會用 WinGet 檢查，有新版就直接更新 Claude Code**，不更新其他軟體，下載時會多等一段時間，最多 600 秒。更新失敗就沿用現有版本。回覆會列出最新的 Opus、實際參與的模型，以及兩者是否一致。不使用 Fable，因為依方案不同，它在這種呼叫方式下可能直接計入額外用量，不會先詢問。
+
+只有 `mode=claude` 且有有效回覆才算參與。逾時、未登入或額度不足時，Codex 說明缺少的複核並獨立完成。使用者要求雙方同意的動作仍須等待。
 
 ### 來源與改編
 
@@ -88,7 +92,7 @@ Use `$duo status` to check the switch. Sending `$duo off` or 關閉雙重 AI協�
 - **Git changes.** Each call includes `git diff HEAD` and untracked filenames within the authorized folder. Above 200,000 bytes, the script sends diff statistics and asks Claude to read the relevant files.
 - **Permissions and key masking.** Only Read, Glob, Grep, WebSearch and WebFetch are available. The script replaces recognized keys with `[已遮蔽]` before logging or sending text. The original deny list remains, including `.env`, `.git`, `.codex` and `.claude`. Before each request the script scans the project and work, temporarily blocks files that appear to contain keys, and lists them for Claude. It skips `.git`, `node_modules`, virtual environments, binaries and files over 1 MiB. It flags incomplete scans at 5,000 files or 20 seconds.
 
-The scanner recognizes PEM private keys, common service keys, AWS, Google and Slack credentials, and JWTs. For generic password or key fields, it checks only quoted literals with at least eight characters after trimming whitespace. Both scanning and masking exclude common placeholders, environment references, function calls and type annotations. Outgoing text also masks explicit HTTP Bearer credentials and AWS secret access keys.
+The scanner recognizes PEM private keys, common service keys, AWS, Google and Slack credentials, and JWTs. For generic password or key fields, it checks only quoted literals with at least eight characters after trimming whitespace. Both scanning and masking exclude environment references, function calls, type annotations and these placeholders: `<...>`, `${...}`, `YOUR_API_KEY`, `your-token-here`, and values made up entirely of `x` or `*`. Examples with a service prefix, such as `sk-` followed by a long run of `x`, still count as keys. Outgoing text also masks explicit HTTP Bearer credentials and AWS secret access keys.
 
 Masking and scanning can miss secrets, including unquoted passwords without a recognizable service signature. Files skipped by the scanner may still be readable. Git diffs are attached as masked text. Use duo only when you can share the material.
 
@@ -98,7 +102,11 @@ Each conversation has a folder at `%USERPROFILE%\.duo\<thread-ID>\`. It holds th
 
 The first run migrates markers from `%USERPROFILE%\.codex\duo\active\` and keeps those conversations active. Each run removes other conversations’ folders after more than seven days without changes, turning duo off for them. Deletion covers local duo data only.
 
-A substantive task normally uses at least two calls. Revisions may need further reviews. Each call requests Opus at xhigh effort in a fresh session and waits up to 360 seconds for the model. Repeated attachments count toward Claude subscription usage. Only `mode=claude` with a valid answer counts as participation. If a call times out, authentication fails or quota runs out, Codex reports the missing review and continues alone. Actions requiring both models’ agreement remain on hold.
+A substantive task normally uses at least two calls. Revisions may need further reviews. Each call requests the latest Opus at xhigh effort in a fresh session and waits up to 360 seconds for the model. Repeated attachments count toward Claude subscription usage.
+
+duo uses Claude Code's [`opus` alias](https://code.claude.com/docs/en/model-config), which reaches a new Opus release only after Claude Code is updated. **On the first call after you turn duo on, the script checks WinGet and installs a newer Claude Code if there is one.** It updates nothing else. A download adds waiting time, up to 600 seconds. If the update fails, duo keeps the installed version. The reply lists the latest Opus, the models that took part and whether they match. duo does not use Fable, because on some plans this kind of call can bill it to usage credits without asking.
+
+Only `mode=claude` with a valid answer counts as participation. If a call times out, authentication fails or quota runs out, Codex reports the missing review and continues alone. Actions requiring both models’ agreement remain on hold.
 
 ### Source and adaptations
 

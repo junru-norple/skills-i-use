@@ -18,7 +18,11 @@ elif "-p" in args:
         "effort": os.environ["CLAUDE_CODE_EFFORT_LEVEL"],
         "key_present": "ANTHROPIC_API_KEY" in os.environ,
     }), encoding="utf-8")
-    print(json.dumps({"type": "result", "subtype": "success", "modelUsage": {"fake-opus": {}},
-                      "result": os.environ["DUO_TEST_ANSWER"]}))
+    print(json.dumps([
+        {"type": "system", "subtype": "init", "model": os.getenv("DUO_TEST_LATEST", "fake-opus")},
+        {"type": "assistant", "message": {}},
+        {"type": "result", "subtype": "success", "modelUsage": {"fake-opus": {}},
+         "result": os.environ["DUO_TEST_ANSWER"]},
+    ]))
 else:
     sys.exit("Unexpected invocation")

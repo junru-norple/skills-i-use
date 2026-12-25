@@ -41,8 +41,14 @@ class AskTests(unittest.TestCase):
         self.assertEqual(self.duo.STATE, self.folder.parent)
         self.duo.CLAUDE = FAKE
         real_run = subprocess.run
+        self.winget = lambda: 0x8A15002B
+        self.updates = 0
 
         def launch(argv, **kwargs):
+            if argv[0] == "winget":
+                self.assertEqual(argv[1:4], ["upgrade", "--id", "Anthropic.ClaudeCode"])
+                self.updates += 1
+                return subprocess.CompletedProcess(argv, self.winget())
             if argv[0] == FAKE:
                 if "-p" in argv:
                     self.assertEqual(kwargs["timeout"], 360)
@@ -109,6 +115,55 @@ class AskTests(unittest.TestCase):
             self.assertIn(f"Read(//**/{name})", deny)
         session_id = (self.folder / "session_id.txt").read_text(encoding="ascii")
         self.assertNotIn(session_id, request["input"])
+
+    def test_claude_code_update_is_checked_once_per_activation(self):
+        first = self.call("ask", "第一輪")
+        self.assertEqual(first["claude_code_update"], "已是最新版")
+        self.assertNotIn("claude_code_update", self.call("ask", "第二輪"))
+        self.assertEqual(self.updates, 1)
+        self.submit("$duo off")
+        self.submit("$duo 重新開啟")
+        self.winget = lambda: 0
+        self.assertEqual(self.call("ask", "第一輪")["claude_code_update"], "已更新到最新版")
+        self.assertEqual(self.updates, 2)
+
+    def test_failed_update_still_consults_with_the_installed_version(self):
+        def missing():
+            raise FileNotFoundError("winget")
+
+        def slow():
+            raise subprocess.TimeoutExpired("winget", 600)
+
+        for outcome in (missing, slow, lambda: -1978335212):
+            self.submit("$duo off")
+            self.submit("$duo 重新開啟")
+            self.winget = outcome
+            result = self.call("ask", "第一輪")
+            self.assertEqual(result["mode"], "claude")
+            self.assertEqual(result["claude_code_update"], "無法檢查或更新，沿用現有版本")
+
+    def test_reports_whether_the_latest_opus_took_part(self):
+        result = self.call("ask", "第一輪")
+        self.assertEqual((result["latest_opus"], result["used_latest_opus"]), ("fake-opus", True))
+        with patch.dict(os.environ, DUO_TEST_LATEST="newer-opus"):
+            result = self.call("ask", "第二輪")
+        self.assertEqual((result["latest_opus"], result["used_latest_opus"]), ("newer-opus", False))
+
+    def test_closing_or_restarting_during_the_update_never_sends(self):
+        def close():
+            self.submit("$duo off")
+            return 0
+
+        def restart():
+            self.submit("$duo off")
+            self.submit("$duo 新任務")
+            return 0
+
+        for outcome in (close, restart):
+            self.submit("$duo 任務")
+            self.winget = outcome
+            self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
+            self.assertFalse(self.capture.exists())
 
     def test_other_auth_or_inactive_never_sends(self):
         with patch.dict(os.environ, DUO_TEST_AUTH="api_key"):
@@ -205,6 +260,11 @@ class AskTests(unittest.TestCase):
             'password = "vault.read(\'db_password\')"',
             'secret = "short"',
             'password = "[已遮蔽]"',
+            'api_key = "YOUR_API_KEY"',
+            "token: 'your-token-here'",
+            'client_secret = "xxxxxxxx"',
+            'password = "********"',
+            '{"Authorization": "Bearer YOUR_API_TOKEN"}',
         )
         for i, example in enumerate(examples):
             with self.subTest(example=example):
@@ -231,6 +291,11 @@ class AskTests(unittest.TestCase):
             ("API_KEY", "sk-ant-api03-" + "abcdefghijklmnopqrstuv"),
             ("password", "Hunter2!Hunter2"),
             ("client_secret", "ab12345!"),
+            # Close to a placeholder, but still possibly real.
+            ("password", "yourHunter2!"),
+            ("password", "your-dog-1998"),
+            ("token", "xxxxxxxx7Qm2"),
+            ("password", "********a"),
         )
         for i, (field, value) in enumerate(examples):
             with self.subTest(field=field):
