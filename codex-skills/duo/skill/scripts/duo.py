@@ -31,15 +31,19 @@ SCAN_SECONDS = 20
 MAX_FILE_BYTES = 1024 * 1024
 MASK = "[已遮蔽]"
 SESSION_FILE = "session_id.txt"
-STATE_FILES = ("messages.jsonl", "rounds.jsonl", "cwd.txt", SESSION_FILE)
+UPDATE_FILE = "update.txt"
+STATE_FILES = ("messages.jsonl", "rounds.jsonl", "cwd.txt", SESSION_FILE, UPDATE_FILE)
+UPDATED = ("已更新到最新版", "已是最新版")
 
 # These signatures are meaningful even outside a credential assignment.
 SECRET = re.compile(
-    r"-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PRIVATE KEY-----|\Z)"
+    # A JWT is tried once per run of token characters, so long text cannot stall the scan.
+    r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9_-]++\.[A-Za-z0-9_-]++\.[A-Za-z0-9_-])"
+    r"[A-Za-z0-9_-]*?eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"
+    r"|-----BEGIN [\w ]*PRIVATE KEY-----[\s\S]*?(?:-----END [\w ]*PRIVATE KEY-----|\Z)"
     r"|(?<![a-zA-Z0-9])(?:sk-(?:ant-)?|gh[pousr]_|github_pat_|glpat-|hf_|sk_live_|rk_live_|sk_test_)"
     r"[A-Za-z0-9_-]{16,}"
     r"|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}"
-    r"|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"
 )
 QUOTED_FIELD = re.compile(
     r"(?P<label>(?:\b|_)(?:api[_-]?key|access[_-]?key(?:[_-]?id)?|"
@@ -52,9 +56,19 @@ REFERENCE = re.compile(
     r"<[^<>]+>|\$\{.+\}|\{\{.+\}\}|\$[\w.]+|%[\w.]+%"
     r"|(?:os\.environ|process\.env|env)(?:\.\w+|\[.+\])"
     r"|[a-z_][\w.]*\s*(?:\(.*\)|\[.+\])"
-    r"|(?:str|string|bytes|int|bool|float|SecretStr|SecretBytes)(?:\s*\|\s*None)?"
-    # Documentation placeholders: YOUR_API_KEY, your-token-here, xxxxxxxx, ********
-    r"|your(?:[-_ ][a-z]+)+|x+|\*+", re.I
+    r"|(?:str|string|bytes|int|bool|float|SecretStr|SecretBytes)(?:\s*\|\s*None)?", re.I
+)
+# Documentation placeholders: YOUR_API_KEY, your-token-here, xxxxxxxx, ********.
+# A fixed word list, because "your-horse-river-piano" can be a real password.
+PLACEHOLDER = re.compile(
+    r"your[-_](?:(?:api|access|auth|client|secret)[-_])?(?:key|token|secret|password)(?:[-_]here)?"
+    r"|x+|\*+", re.I
+)
+# What may follow a placeholder that is the entire value. Anything else, such as
+# "xxxxxxxx" + "real" or 'xxxxxxxx'real, may join it to a secret. The optional
+# sign is a Git diff marker.
+VALUE_END = re.compile(
+    r"[ \t]*(?:\Z|[,;)\]}`>#]|/[/*>]|\r?\n(?!(?:[+\- ]?+)[ \t]*[\"'+.]))"
 )
 # Preserve masking for explicit wire credentials without making a generic
 # unquoted assignment or an HTTP example a reason to deny an entire file.
@@ -64,18 +78,20 @@ WIRE_VALUE = re.compile(
 )
 
 
-def looks_secret(value, *, require_bearer=False):
+def looks_secret(value, *, require_bearer=False, whole=True):
     value = value.strip()
     bearer = re.match(r"bearer[ \t]+", value, re.I)
     if bearer:
         value = value[bearer.end():]
     elif require_bearer:
         return False
-    return len(value) >= 8 and not REFERENCE.fullmatch(value)
+    return (len(value) >= 8 and not REFERENCE.fullmatch(value)
+            and not (whole and PLACEHOLDER.fullmatch(value)))
 
 
 def secret_field(match):
-    return looks_secret(match["literal"][1:-1], require_bearer=bool(match["auth"]))
+    return looks_secret(match["literal"][1:-1], require_bearer=bool(match["auth"]),
+                        whole=bool(VALUE_END.match(match.string, match.end())))
 
 
 def contains_secret(text):
@@ -390,11 +406,27 @@ def solo(reason):
     return {"mode": "codex-only", "reason": reason}
 
 
+FAILURES = (subprocess.TimeoutExpired, OSError, ValueError, KeyError, TypeError, AttributeError)
+
+
+def failed(exc):
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return solo("Claude 回應逾時")
+    return solo(f"無法處理協作請求 ({type(exc).__name__})")
+
+
+def same_session(folder, session_id):
+    try:
+        return (folder / SESSION_FILE).read_text(encoding="ascii") == session_id
+    except FileNotFoundError:
+        return False
+
+
 def update_claude():
     """Install a newer Claude Code if WinGet has one.
 
-    WinGet installs never update themselves, and the `opus` alias only reaches a
-    new Opus release after Claude Code itself is updated.
+    WinGet installs do not update themselves by default, and the `opus` alias only
+    reaches a new Opus release after Claude Code itself is updated.
     """
     try:
         code = subprocess.run(["winget", "upgrade", "--id", "Anthropic.ClaudeCode", "--exact",
@@ -403,10 +435,19 @@ def update_claude():
     except (OSError, subprocess.TimeoutExpired):
         code = None
     # 0x8A15002B is WinGet's "no applicable update".
-    return {0: "已更新到最新版", 0x8A15002B: "已是最新版"}.get(code, "無法檢查或更新，沿用現有版本")
+    return {0: UPDATED[0], 0x8A15002B: UPDATED[1]}.get(code, "無法檢查或更新，沿用現有版本")
 
 
-def consult(brief, project, folder):
+def used_latest_opus(alias, models, update):
+    """True or False only when the evidence supports it. None means unconfirmed."""
+    if not alias or not models:
+        return None
+    if alias not in models or "opus" not in alias:
+        return False
+    return True if update in UPDATED else None
+
+
+def consult(brief, project, folder, session_id, update):
     """Make one fresh request. The caller owns activation and the round log."""
     if not brief.strip():
         return solo("簡報空白，未傳送")
@@ -449,12 +490,15 @@ def consult(brief, project, folder):
                "--permission-prompts", "none", "--permission-mode", "dontAsk",
                "--tools", "WebSearch,WebFetch,Read,Glob,Grep", "--allowedTools", "WebSearch,WebFetch",
                "--add-dir", work, "--settings", settings, "--append-system-prompt", REVIEWER]
+        # duo may have been turned off or restarted during the update, login check or scan.
+        if not same_session(folder, session_id):
+            return solo("duo 已關閉或重開，未傳送")
         proc = subprocess.run(cmd, input=prompt.encode("utf-8"), cwd=project or work, env=env,
                               capture_output=True, timeout=360)
     rows = json.loads(proc.stdout) if proc.stdout.strip().startswith((b"[", b"{")) else []
     rows = rows if isinstance(rows, list) else [rows]
     data = next((row for row in reversed(rows) if row.get("type") == "result"), {})
-    latest = next((row.get("model") for row in rows if row.get("subtype") == "init"), None)
+    alias = next((row.get("model") for row in rows if row.get("subtype") == "init"), None) or None
     answer = data.get("result")
     if (proc.returncode or data.get("type") != "result" or data.get("subtype") != "success"
             or data.get("is_error") or not isinstance(answer, str) or not answer.strip()):
@@ -463,9 +507,9 @@ def consult(brief, project, folder):
             return solo("Claude 額度或頻率受限")
         return solo("Claude 未成功回覆，請檢查連線、模型權限或登入狀態")
     models = list(data.get("modelUsage") or {})
-    return {"mode": "claude", "models": models, "latest_opus": latest,
-            "used_latest_opus": latest in models, "requested_effort": "xhigh",
-            "answer": redact(answer.strip())}
+    return {"mode": "claude", "models": models, "opus_alias": alias,
+            "used_latest_opus": used_latest_opus(alias, models, update),
+            "requested_effort": "xhigh", "answer": redact(answer.strip())}
 
 
 def main():
@@ -499,6 +543,8 @@ def main():
         return solo("本對話未啟用") if args.action == "ask" else {"active": False}
 
     initialize(folder)
+    # Read first, so that everything below belongs to this activation or is not sent.
+    session_id = (folder / SESSION_FILE).read_text(encoding="ascii")
     cwd = folder / "cwd.txt"
     messages = folder / "messages.jsonl"
     if args.action == "on":
@@ -513,17 +559,21 @@ def main():
         return solo("請指定專案絕對路徑")
     project = project_path(source)
     if args.action == "ask":
-        marker = folder / SESSION_FILE
-        session_id = marker.read_text(encoding="ascii")
         brief = sys.stdin.read()
-        update = None
-        if not (folder / "rounds.jsonl").stat().st_size:  # no reply yet since duo was turned on
+        checked = folder / UPDATE_FILE
+        update = checked.read_text(encoding="utf-8")
+        first = not update
+        if first:
+            # Recorded before WinGet starts, so an interrupted check is not repeated either.
+            checked.write_text("更新檢查未完成", encoding="utf-8")
             update = update_claude()
-            # duo may have been turned off or restarted while WinGet was running.
-            if not marker.is_file() or marker.read_text(encoding="ascii") != session_id:
-                return solo("更新期間 duo 已關閉或重開，未傳送")
-        result = consult(brief, project, folder)
-        if update:
+            if same_session(folder, session_id):
+                checked.write_text(update, encoding="utf-8")
+        try:
+            result = consult(brief, project, folder, session_id, update)
+        except FAILURES as exc:
+            result = failed(exc)
+        if first or update not in UPDATED:
             result["claude_code_update"] = update
         if result["mode"] == "claude":
             try:
@@ -540,12 +590,10 @@ if __name__ == "__main__":
     sys.stdin.reconfigure(encoding="utf-8-sig")
     try:
         result = main()
-    except subprocess.TimeoutExpired:
-        result = solo("Claude 回應逾時")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+    except FAILURES as exc:
         if sys.argv[1:2] == ["hook"]:
             result = {"systemMessage": "duo 無法更新本機狀態，請檢查設定並確認開關。"}
         else:
-            result = solo(f"無法處理協作請求 ({type(exc).__name__})")
+            result = failed(exc)
     if result is not None:
         print(json.dumps(result, ensure_ascii=False))

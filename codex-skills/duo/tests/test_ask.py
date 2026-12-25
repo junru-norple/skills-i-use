@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
@@ -43,15 +44,21 @@ class AskTests(unittest.TestCase):
         real_run = subprocess.run
         self.winget = lambda: 0x8A15002B
         self.updates = 0
+        self.on_auth = lambda: None
 
         def launch(argv, **kwargs):
             if argv[0] == "winget":
-                self.assertEqual(argv[1:4], ["upgrade", "--id", "Anthropic.ClaudeCode"])
+                self.assertEqual(argv[1:], ["upgrade", "--id", "Anthropic.ClaudeCode", "--exact",
+                                            "--source", "winget", "--silent",
+                                            "--disable-interactivity"])
+                self.assertEqual(kwargs["timeout"], 600)
                 self.updates += 1
                 return subprocess.CompletedProcess(argv, self.winget())
             if argv[0] == FAKE:
                 if "-p" in argv:
                     self.assertEqual(kwargs["timeout"], 360)
+                else:
+                    self.on_auth()
                 argv = [sys.executable, "-I", "-X", "utf8", "-B", *argv]
             else:
                 self.assertEqual(argv[0], "git")
@@ -111,7 +118,8 @@ class AskTests(unittest.TestCase):
         for name in (".env", ".env.*", "*.env", "*.pem", "*.key", "*.pfx", ".npmrc", ".netrc",
                      ".ssh/**", ".aws/**", ".git/**", "*credentials*.json", "secrets/**",
                      "auth.json", ".codex/**", ".claude/**", ".duo/*/rounds.jsonl",
-                     ".duo/*/messages.jsonl", ".duo/*/cwd.txt", ".duo/*/session_id.txt"):
+                     ".duo/*/messages.jsonl", ".duo/*/cwd.txt", ".duo/*/session_id.txt",
+                     ".duo/*/update.txt"):
             self.assertIn(f"Read(//**/{name})", deny)
         session_id = (self.folder / "session_id.txt").read_text(encoding="ascii")
         self.assertNotIn(session_id, request["input"])
@@ -142,12 +150,63 @@ class AskTests(unittest.TestCase):
             self.assertEqual(result["mode"], "claude")
             self.assertEqual(result["claude_code_update"], "無法檢查或更新，沿用現有版本")
 
+    def test_failed_first_ask_keeps_the_update_result_and_never_checks_again(self):
+        def no_reply(*args):
+            raise subprocess.TimeoutExpired("claude", 360)
+
+        def broken(*args):
+            raise ValueError("bad JSON")
+
+        failures = (
+            ("not signed in", patch.dict(os.environ, DUO_TEST_AUTH="api_key"), "任務"),
+            ("blank brief", patch.dict(os.environ), " "),
+            ("timeout", patch.object(self.duo, "consult", no_reply), "任務"),
+            ("broken reply", patch.object(self.duo, "consult", broken), "任務"),
+        )
+        for count, (name, failure, brief) in enumerate(failures, 1):
+            with self.subTest(name):
+                self.submit("$duo off")
+                self.submit("$duo 重新開啟")
+                with failure:
+                    result = self.call("ask", brief)
+                self.assertEqual(result["mode"], "codex-only")
+                self.assertEqual(result["claude_code_update"], "已是最新版")
+                result = self.call("ask", "下一項任務")
+                self.assertEqual((result["mode"], result["used_latest_opus"]), ("claude", True))
+                self.assertEqual(self.updates, count)
+
+    def test_interrupted_update_is_not_repeated_or_reported_as_latest(self):
+        def killed():
+            raise SystemExit
+
+        self.winget = killed
+        with self.assertRaises(SystemExit):
+            self.call("ask", "第一輪")
+        result = self.call("ask", "第二輪")
+        self.assertEqual((result["mode"], result["used_latest_opus"]), ("claude", None))
+        self.assertEqual(self.updates, 1)
+
     def test_reports_whether_the_latest_opus_took_part(self):
-        result = self.call("ask", "第一輪")
-        self.assertEqual((result["latest_opus"], result["used_latest_opus"]), ("fake-opus", True))
-        with patch.dict(os.environ, DUO_TEST_LATEST="newer-opus"):
-            result = self.call("ask", "第二輪")
-        self.assertEqual((result["latest_opus"], result["used_latest_opus"]), ("newer-opus", False))
+        for alias, models, expected in (
+                ("fake-opus", "fake-opus", True),
+                ("fake-opus", "helper-haiku fake-opus", True),
+                ("newer-opus", "fake-opus", False),
+                ("fake-sonnet", "fake-sonnet", False),
+                ("", "fake-opus", None),
+                ("fake-opus", "", None)):
+            with self.subTest(alias=alias, models=models), patch.dict(
+                    os.environ, DUO_TEST_ALIAS=alias, DUO_TEST_MODELS=models):
+                result = self.call("ask", "任務")
+                self.assertEqual(result["opus_alias"], alias or None)
+                self.assertEqual(result["models"], models.split())
+                self.assertIs(result["used_latest_opus"], expected)
+
+    def test_failed_update_cannot_confirm_the_latest_opus_in_any_round(self):
+        self.winget = lambda: 1
+        for brief in ("第一輪", "第二輪"):
+            self.assertIsNone(self.call("ask", brief)["used_latest_opus"])
+        with patch.dict(os.environ, DUO_TEST_ALIAS="newer-opus"):
+            self.assertIs(self.call("ask", "第三輪")["used_latest_opus"], False)
 
     def test_closing_or_restarting_during_the_update_never_sends(self):
         def close():
@@ -164,6 +223,25 @@ class AskTests(unittest.TestCase):
             self.winget = outcome
             self.assertEqual(self.call("ask", "不要送出")["mode"], "codex-only")
             self.assertFalse(self.capture.exists())
+
+    def test_restarting_before_the_request_never_mixes_two_sessions(self):
+        def restart(*args):
+            self.submit("$duo off")
+            self.submit("$duo 新原話")
+
+        self.on_auth = restart
+        self.assertEqual(self.call("ask", "舊簡報")["mode"], "codex-only")
+        self.on_auth = lambda: None
+        real = self.duo.project_path
+
+        def restart_after_reading_cwd(value):
+            restart()
+            return real(value)
+
+        with patch.object(self.duo, "project_path", restart_after_reading_cwd):
+            self.assertEqual(self.call("ask", "舊簡報")["mode"], "codex-only")
+        self.assertFalse(self.capture.exists())
+        self.assertEqual((self.folder / "rounds.jsonl").read_bytes(), b"")
 
     def test_other_auth_or_inactive_never_sends(self):
         with patch.dict(os.environ, DUO_TEST_AUTH="api_key"):
@@ -229,6 +307,7 @@ class AskTests(unittest.TestCase):
                     "AKIA" + "A" * 16, "ASIA" + "B" * 16, "AIza" + "z" * 35,
                     "xoxb-" + "1" * 16, "glpat-" + "X" * 24, "hf_" + "f" * 35,
                     "eyJ" + "x" * 12 + ".payload.signature",
+                    "jwt_eyJ" + "x" * 12 + ".payload.signature",
                     "-----BEGIN OPENSSH " "PRIVATE KEY-----\nprivate\n-----END OPENSSH PRIVATE KEY-----"):
             self.assertTrue(self.duo.contains_secret(key))
             self.assertEqual(self.duo.redact("前" + key + "後"), "前[已遮蔽]後")
@@ -239,6 +318,13 @@ class AskTests(unittest.TestCase):
             self.assertIn("[已遮蔽]", masked)
             self.assertEqual(self.duo.redact(masked), masked)
             self.assertNotRegex(masked, "abc|tail|def|rest|zzzz")
+
+    def test_long_text_does_not_exhaust_the_scan(self):
+        for text in ("eyJ" * 100_000, "eyJ" * 100_000 + ".x", 'token = "your' + "-key" * 75_000 + '1"'):
+            started = time.perf_counter()
+            self.duo.contains_secret(text)
+            self.duo.redact(text)
+            self.assertLess(time.perf_counter() - started, 2)
 
     def test_code_and_placeholders_are_neither_blocked_nor_masked(self):
         examples = (
@@ -265,6 +351,11 @@ class AskTests(unittest.TestCase):
             'client_secret = "xxxxxxxx"',
             'password = "********"',
             '{"Authorization": "Bearer YOUR_API_TOKEN"}',
+            '{"api_key": "YOUR_API_KEY", "region": "tw"}',
+            'client_secret = "YOUR_CLIENT_SECRET"  # replace this',
+            '使用 `token = "your-token-here"` 測試',
+            '+password = "********"\n+retries = 3',
+            '+password = "********"\n\\ No newline at end of file',
         )
         for i, example in enumerate(examples):
             with self.subTest(example=example):
@@ -296,6 +387,10 @@ class AskTests(unittest.TestCase):
             ("password", "your-dog-1998"),
             ("token", "xxxxxxxx7Qm2"),
             ("password", "********a"),
+            ("password", "your-horse-river-piano"),
+            ("password", "Your summer in Lisbon"),
+            ("api_key", "YOUR_API_KEY_ZtPrVNoFqRlsWuid"),
+            ("api_key", "YOUR_API_KEY" + TOKEN),
         )
         for i, (field, value) in enumerate(examples):
             with self.subTest(field=field):
@@ -304,6 +399,20 @@ class AskTests(unittest.TestCase):
                 path.write_text(source, encoding="utf-8")
                 self.assertIn(path, self.duo.scan([self.project])[0])
                 self.assertEqual(self.duo.redact(source), f'{field} = "[已遮蔽]"')
+
+    def test_placeholder_joined_to_more_text_blocks_the_file(self):
+        for i, source in enumerate((
+                'api_key = "YOUR_API_KEY" "ZtPrVNoFqRlsWuid!"',
+                'password = "xxxxxxxx" + "TeaF0rest!85"',
+                'password = "xxxxxxxx" +\n    "TeaF0rest!85"',
+                'password = "xxxxxxxx"\n    + "TeaF0rest!85"',
+                "password: 'your-token-here''S3crEt99!'",
+                "PASSWORD='********'Raven7!",
+                'password = "********" or "TeaF0rest!85"')):
+            with self.subTest(source=source):
+                path = self.project / f"joined{i}.txt"
+                path.write_text(source, encoding="utf-8")
+                self.assertIn(path, self.duo.scan([self.project])[0])
 
     def test_git_project_only_blocks_the_hardcoded_key(self):
         self.git("init", "-q")

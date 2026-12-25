@@ -18,11 +18,13 @@ elif "-p" in args:
         "effort": os.environ["CLAUDE_CODE_EFFORT_LEVEL"],
         "key_present": "ANTHROPIC_API_KEY" in os.environ,
     }), encoding="utf-8")
-    print(json.dumps([
-        {"type": "system", "subtype": "init", "model": os.getenv("DUO_TEST_LATEST", "fake-opus")},
+    rows = [
+        {"type": "system", "subtype": "init", "model": os.getenv("DUO_TEST_ALIAS", "fake-opus")},
         {"type": "assistant", "message": {}},
-        {"type": "result", "subtype": "success", "modelUsage": {"fake-opus": {}},
-         "result": os.environ["DUO_TEST_ANSWER"]},
-    ]))
+        {"type": "result", "subtype": "success", "result": os.environ["DUO_TEST_ANSWER"],
+         "modelUsage": {name: {} for name in os.getenv("DUO_TEST_MODELS", "fake-opus").split()}},
+    ]
+    # Like the real CLI, only --verbose returns every event.
+    print(json.dumps(rows if "--verbose" in args else rows[-1]))
 else:
     sys.exit("Unexpected invocation")
