@@ -1,8 +1,8 @@
-請在 Windows 本機 Codex 安裝雙重 AI協作（duo）第二版。中英文說明只執行一次，以繁體中文為準。安裝時不要啟用 duo 或向 Claude 發送任務。
+請在 Windows 本機 Codex 安裝雙重 AI協作（duo）2.1 版。中英文說明只執行一次，以繁體中文為準。安裝時不要啟用 duo 或向 Claude 發送任務。
 
 Repository: https://github.com/junru-norple/skills-i-use
-Version: 2.0
-Commit: 3cc00a75d2e8cb6283c424c4ea0d00e5a89f20dc
+Version: 2.1
+Commit: 7d89c1edb96e0f9474a7c3cce04fcc43ab364dbe
 Skill directory: codex-skills/duo/skill
 Skill name: duo
 Destination: %USERPROFILE%\.agents\skills\duo
@@ -20,7 +20,7 @@ Files: 5（SHA-256 表在本文最後 / SHA-256 table at the end of this prompt�
 
 ENGLISH — SAME TASK, EXECUTE ONCE
 
-Install duo 2.0 in local Windows Codex. Leave duo inactive during installation and do not send tasks to Claude.
+Install duo 2.1 in local Windows Codex. Leave duo inactive during installation and do not send tasks to Claude.
 
 During installation, do not run duo.py or change the records and deliverables in %USERPROFILE%\.duo\ or the legacy markers in %USERPROFILE%\.codex\duo\active\. The new script migrates those markers on its first run. Version 2 stores each conversation's data in %USERPROFILE%\.duo\<thread-ID>\. Within that directory, Claude can read only the current conversation's work\ folder. The script masks keys and attaches user messages and prior rounds. Claude cannot read messages.jsonl or rounds.jsonl directly.
 
@@ -32,7 +32,7 @@ During installation, do not run duo.py or change the records and deliverables in
 
 SHA-256 (paths relative to the skill directory)
 711b64801cb8eef29f2083c0a9e0fb2e1abdb35135b642c0945354da509258a0  LICENSE
-a212138386372db17ae9c54f40e819281efec09bca445efaed4a039e3e263593  SKILL.md
+23b9a95a5e20cb40a107d616b833278d71050ea6d4c74d8e83e71c9e4cc1f132  SKILL.md
 00e14573763c692b913fc873212d10eea4bb64f7b0fa50357d40d47dcc5c8000  agents/openai.yaml
-2d6b0915def0fec92832685adf4324c5a375edadca9536cd4c4f60e6d443a9bd  references/setup.md
-936960c6bdf27e6989b035755fe683518a93d63f9464f62aaacdec01328071f4  scripts/duo.py
+9197223532602fa7ef385e6813c93c4a158959e100e28ae5b1e5b5d971f22acc  references/setup.md
+4d65c9e5b05921eec366f6b650e650d548e9d22f78e2c89848164ecdb1d0de6b  scripts/duo.py

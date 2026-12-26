@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -79,33 +80,30 @@ class ThreadStateTests(unittest.TestCase):
         self.cli("on", "不應重複補記")
         self.assertEqual(self.prompts(), ["第一則 [已遮蔽]"])
 
-    def test_session_id_changes_only_after_reopening(self):
-        marker = self.state / "session_id.txt"
+    def test_only_reopening_creates_a_new_folder(self):
         self.submit("$duo 開始")
-        first = marker.read_text(encoding="ascii").strip()
-        self.assertRegex(first, r"^[0-9a-f]{32}$")
+        first = self.state.stat().st_ino
         self.submit("繼續")
         self.cli("status")
         self.cli("on", "重複啟用")
-        self.assertEqual(marker.read_text(encoding="ascii").strip(), first)
+        self.assertEqual(self.state.stat().st_ino, first)
         self.cli("off")
-        self.assertFalse(marker.exists())
+        self.assertFalse(self.state.exists())
         self.cli("on", "重新開啟")
-        second = marker.read_text(encoding="ascii").strip()
-        self.assertRegex(second, r"^[0-9a-f]{32}$")
-        self.assertNotEqual(second, first)
+        self.assertNotEqual(self.state.stat().st_ino, first)
+        self.assertEqual(self.prompts(), ["重新開啟"])
 
-    def test_session_id_added_to_existing_state_without_losing_history(self):
+    def test_state_from_an_older_version_keeps_its_history(self):
         (self.state / "work").mkdir(parents=True)
-        logs = {"messages.jsonl": '{"prompt":"原話"}\n',
+        logs = {"messages.jsonl": '{"prompt":"原話"}\n', "session_id.txt": "代號",
                 "rounds.jsonl": '{"brief":"簡報","answer":"回覆"}\n'}
         for name, contents in logs.items():
             (self.state / name).write_text(contents, encoding="utf-8")
         self.assertTrue(self.cli("status")["active"])
-        marker = self.state / "session_id.txt"
-        self.assertRegex(marker.read_text(encoding="ascii").strip(), r"^[0-9a-f]{32}$")
         for name, contents in logs.items():
             self.assertEqual((self.state / name).read_text(encoding="utf-8"), contents)
+        self.assertFalse(self.cli("off")["active"])
+        self.assertFalse(self.state.exists())
 
     def test_hook_masks_keys_before_writing(self):
         prefixes = ["sk-", "sk-ant-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"]
@@ -133,6 +131,7 @@ class ThreadStateTests(unittest.TestCase):
     def test_off_removes_all_files_only_for_current_thread(self):
         other = self.state.parent / str(uuid4())
         other.mkdir(parents=True)
+        (other / "messages.jsonl").touch()
         for command in ("關閉雙重 AI協作", "$duo off", "off"):
             with self.subTest(command=command):
                 self.submit("$duo 開始")
@@ -161,7 +160,11 @@ class ThreadStateTests(unittest.TestCase):
             for item in (log, path):
                 os.utime(item, (stamp, stamp))
         (edited / "messages.jsonl").touch()
+        marker = self.state.parent / f"{uuid4()}.1.off"
+        marker.touch()
+        os.utime(marker, (time.time() - 8 * 86400,) * 2)
         self.assertTrue(self.cli("status")["active"])
+        self.assertTrue(marker.exists())
         self.assertFalse(expired.exists())
         self.assertTrue(recent.is_dir())
         self.assertTrue(edited.is_dir())
@@ -179,6 +182,25 @@ class ThreadStateTests(unittest.TestCase):
         self.assertFalse(legacy.exists())
         self.assertTrue(self.cli("status")["active"])
         self.assertEqual(self.prompts(), ["舊對話的新任務"])
+
+    def test_the_first_command_of_any_kind_converts_all_old_markers(self):
+        legacy = self.home / ".codex" / "duo" / "active"
+        legacy.mkdir(parents=True)
+        self.assertFalse(self.cli("status")["active"])
+        self.assertFalse(legacy.exists())  # an empty one is only removed
+        for command in ("status", "off", "message"):
+            with self.subTest(command=command):
+                legacy.mkdir(parents=True)
+                other = str(uuid4())
+                for thread in (self.thread, other):
+                    (legacy / thread).touch()
+                shutil.rmtree(self.state.parent, ignore_errors=True)
+                if command == "message":
+                    self.submit("只轉換")
+                else:
+                    self.assertEqual(self.cli(command)["active"], command == "status")
+                self.assertTrue((self.state.parent / other / "work").is_dir())
+                self.assertFalse(legacy.exists())
 
     def test_no_private_mode_or_transcript_reader(self):
         for path in (SCRIPT, SKILL / "SKILL.md", SKILL / "references" / "setup.md"):
